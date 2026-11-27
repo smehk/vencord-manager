@@ -220,7 +220,12 @@ internal sealed partial class Launcher
             File.Copy(payload, staged);
             File.Replace(staged, target, backup);
             replaced = true;
-            using (Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })) { }
+            using (Process.Start(new ProcessStartInfo(target)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(target)
+            })) { }
+            try { File.Delete(backup); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         catch (Exception error)
         {
