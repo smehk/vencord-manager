@@ -15,7 +15,8 @@ using System.Windows.Controls;
 
 internal sealed partial class Launcher
 {
-    private const string ReleaseApi = "https://api.github.com/repos/smehk/vencord-manager/releases/latest";
+    private const string ReleaseRepo = "smehk/vencord-manager-downloads";
+    private const string ReleaseApi = "https://api.github.com/repos/" + ReleaseRepo + "/releases/latest";
     private const string ReleaseAsset = "VencordManager.exe";
     private static readonly Version AppVersion = Assembly.GetExecutingAssembly().GetName().Version;
     private PublishedUpdate availableUpdate;
@@ -118,7 +119,7 @@ internal sealed partial class Launcher
                 !asset.TryGetValue("digest", out digest) || !ValidDigest(digest as string) ||
                 !asset.TryGetValue("browser_download_url", out url) || !Uri.TryCreate(url as string, UriKind.Absolute, out uri) ||
                 uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com" ||
-                !uri.AbsolutePath.StartsWith("/smehk/vencord-manager/releases/download/", StringComparison.OrdinalIgnoreCase) ||
+                !uri.AbsolutePath.StartsWith("/" + ReleaseRepo + "/releases/download/", StringComparison.OrdinalIgnoreCase) ||
                 !asset.TryGetValue("size", out size)) continue;
 
             long length = Convert.ToInt64(size);
