@@ -9,5 +9,5 @@ Télécharge **VencordManager.exe** depuis la [dernière version](https://github
 ## Publier une version
 
 1. Mets à jour les deux numéros de version dans `launcher/AssemblyInfo.cs` (par exemple `1.0.1.0`).
-2. Lance `Tester Vencord Manager.cmd`, puis compile avec `& .\launcher\Build.ps1 -OutputPath .\VencordManager.exe`.
-3. Sur GitHub, publie une release avec le tag correspondant (par exemple `v1.0.1`) et joins le fichier **VencordManager.exe**.
+2. Lance `Tester Vencord Manager.cmd`, puis publie le commit sur GitHub.
+3. Crée et pousse le tag correspondant, par exemple `v1.0.1`. GitHub Actions compile l’exécutable et publie la release.
