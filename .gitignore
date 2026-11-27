@@ -1,0 +1,6 @@
+/work/
+/*.exe
+/*.exe.*
+/bin/
+/obj/
+/.vs/

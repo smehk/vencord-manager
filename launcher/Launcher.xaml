@@ -1,0 +1,623 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+ Title="Vencord Manager" Width="1120" Height="735" ResizeMode="CanResize" MinWidth="650" MinHeight="450"
+ WindowStartupLocation="CenterScreen" WindowStyle="None" UseLayoutRounding="True" SnapsToDevicePixels="True"
+ RenderOptions.BitmapScalingMode="HighQuality"
+ TextOptions.TextRenderingMode="Grayscale" TextOptions.TextFormattingMode="Display"
+ Background="{DynamicResource Base}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="14">
+ <shell:WindowChrome.WindowChrome>
+  <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0"/>
+ </shell:WindowChrome.WindowChrome>
+ <Window.Resources>
+  <ControlTemplate x:Key="AccentTrack" TargetType="Slider">
+            <Grid Background="Transparent">
+             <Border Height="12" CornerRadius="6" Margin="11,0" VerticalAlignment="Center" Background="{TemplateBinding Background}" IsHitTestVisible="False"/>
+             <Track x:Name="PART_Track" Height="22" VerticalAlignment="Center">
+              <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge"><RepeatButton.Template>
+               <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+              </RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+              <Track.Thumb><Thumb Width="22" Height="22">
+               <Thumb.Template><ControlTemplate TargetType="Thumb">
+                <Ellipse x:Name="AccentKnob" SnapsToDevicePixels="False" Fill="{DynamicResource Accent}" Stroke="White" StrokeThickness="2" RenderTransformOrigin=".5,.5">
+                 <Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform>
+                 <Ellipse.Effect><DropShadowEffect BlurRadius="7" ShadowDepth="1" Opacity=".35"/></Ellipse.Effect>
+                </Ellipse>
+                <ControlTemplate.Triggers>
+                 <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.15" Duration="0:0:0.13"/>
+                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.15" Duration="0:0:0.13"/>
+                 </Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
+                 <Trigger Property="IsDragging" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.15" Duration="0:0:0.13"/>
+                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.15" Duration="0:0:0.13"/>
+                 </Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
+                 <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="False"/><Condition Property="IsDragging" Value="False"/></MultiTrigger.Conditions>
+                  <MultiTrigger.EnterActions><BeginStoryboard><Storyboard>
+                   <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.13"/>
+                   <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.13"/>
+                  </Storyboard></BeginStoryboard></MultiTrigger.EnterActions>
+                 </MultiTrigger>
+                </ControlTemplate.Triggers>
+               </ControlTemplate></Thumb.Template>
+              </Thumb></Track.Thumb>
+              <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge"><RepeatButton.Template>
+               <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+              </RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+             </Track>
+            </Grid>
+           </ControlTemplate>
+  <Style x:Key="KeyboardCue">
+   <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <Border Margin="2" CornerRadius="7" BorderThickness="1.5" BorderBrush="{DynamicResource AccentInk}" IsHitTestVisible="False"/>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Disclosure" TargetType="Expander">
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+    <StackPanel>
+     <ToggleButton FocusVisualStyle="{StaticResource KeyboardCue}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+       Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" Background="{DynamicResource Control}">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+       <Border x:Name="DisclosureFace" Background="{TemplateBinding Background}" CornerRadius="9" Padding="8,6">
+        <DockPanel>
+         <Viewbox Width="9" Height="10" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center" SnapsToDevicePixels="False">
+          <Path x:Name="DisclosureArrow" SnapsToDevicePixels="False" Data="M 2,1 L 6,5 L 2,9" Width="9" Height="10"
+           Stroke="{DynamicResource Muted}" StrokeThickness="1.5" RenderTransformOrigin=".5,.5">
+           <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
+          </Path>
+         </Viewbox>
+         <ContentPresenter VerticalAlignment="Center"/>
+        </DockPanel>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsChecked" Value="True">
+         <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="DisclosureArrow" Storyboard.TargetProperty="RenderTransform.Angle" To="90" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+         <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="DisclosureArrow" Storyboard.TargetProperty="RenderTransform.Angle" To="0" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+        </Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DisclosureFace" Property="Background" Value="{DynamicResource Side}"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="DisclosureFace" Property="Background" Value="{DynamicResource ToggleOff}"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <ContentPresenter x:Name="DisclosureBody" Visibility="Collapsed"/>
+    </StackPanel>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsExpanded" Value="True"><Setter TargetName="DisclosureBody" Property="Visibility" Value="Visible"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Pill" TargetType="Button">
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+   <Setter Property="Background" Value="{DynamicResource Control}"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardCue}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Padding" Value="13,6"/>
+   <Setter Property="MinHeight" Value="34"/>
+   <Setter Property="Tag"><Setter.Value><CornerRadius>21</CornerRadius></Setter.Value></Setter>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Grid Background="Transparent">
+       <Border x:Name="Face" Background="{TemplateBinding Background}"
+        Margin="1" UseLayoutRounding="False" SnapsToDevicePixels="False"
+        CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+       <Border x:Name="RailMarker" Height="15" Width="3" CornerRadius="1.5" Margin="1,0,0,0" VerticalAlignment="Center"
+        HorizontalAlignment="Left" Background="{DynamicResource Focus}" Visibility="Collapsed" IsHitTestVisible="False"/>
+       <Border x:Name="ForegroundLayout" Padding="{TemplateBinding Padding}" Margin="1">
+        <Grid>
+         <ContentPresenter x:Name="ButtonContent" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+         <Viewbox x:Name="Cue" Width="6" Height="10" Stretch="Uniform" SnapsToDevicePixels="False"
+          HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" Opacity=".65" IsHitTestVisible="False">
+          <Path Width="6" Height="10" SnapsToDevicePixels="False" Data="M0,0 L5,5 L0,10" Stroke="{DynamicResource Muted}" StrokeThickness="1.4"/>
+         </Viewbox>
+        </Grid>
+       </Border>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="Uid" Value="ActiveRail"><Setter TargetName="RailMarker" Property="Visibility" Value="Visible"/></Trigger>
+       <Trigger Property="Uid" Value="MaintenanceCard"><Setter TargetName="Cue" Property="Visibility" Value="Visible"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Face" Property="Opacity" Value=".48"/>
+        <Setter TargetName="ForegroundLayout" Property="Opacity" Value=".48"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource Pill}"/>
+  <Style x:Key="Compact" TargetType="Button" BasedOn="{StaticResource Pill}">
+   <Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="10,4"/><Setter Property="FontSize" Value="12"/>
+   <Setter Property="Tag"><Setter.Value><CornerRadius>14</CornerRadius></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Round" TargetType="Button" BasedOn="{StaticResource Compact}">
+   <Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="0"/>
+   <Setter Property="Tag"><Setter.Value><CornerRadius>18</CornerRadius></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="WinButton" TargetType="Button" BasedOn="{StaticResource Compact}">
+   <Setter Property="Width" Value="28"/><Setter Property="Height" Value="28"/><Setter Property="MinHeight" Value="28"/>
+   <Setter Property="Padding" Value="2"/>
+  </Style>
+  <Style x:Key="MaintenanceButton" TargetType="Button" BasedOn="{StaticResource Pill}">
+   <Setter Property="Uid" Value="MaintenanceCard"/>
+   <Setter Property="Tag"><Setter.Value><CornerRadius>11</CornerRadius></Setter.Value></Setter>
+   <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="13,7,30,7"/>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+   <Setter Property="Focusable" Value="True"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardCue}"/>
+   <Setter Property="Width" Value="46"/><Setter Property="Height" Value="26"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="CheckBox">
+      <Grid Background="Transparent">
+       <Border x:Name="Track" Margin="1"
+        CornerRadius="12" Background="{DynamicResource Control}" UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+       <Ellipse x:Name="Thumb" Width="16" Height="16" Margin="5,0,0,0" VerticalAlignment="Center"
+        HorizontalAlignment="Left" Fill="{DynamicResource Muted}" UseLayoutRounding="False" SnapsToDevicePixels="False">
+        <Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform>
+       </Ellipse>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Track" Property="Opacity" Value=".48"/><Setter TargetName="Thumb" Property="Opacity" Value=".48"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <!-- Day/night landscape inspired by Galahhad's strong-squid-82. -->
+  <Style x:Key="ThemeSwitch" TargetType="CheckBox">
+   <Setter Property="Width" Value="70"/><Setter Property="Height" Value="30"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardCue}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="CheckBox">
+      <Grid Background="Transparent" FlowDirection="LeftToRight" UseLayoutRounding="False" SnapsToDevicePixels="False">
+       <Grid x:Name="ThemeScene">
+       <Grid.Clip><RectangleGeometry Rect="1,1,68,28" RadiusX="14" RadiusY="14"/></Grid.Clip>
+       <Border Background="#438BB8" CornerRadius="15"/>
+       <Border x:Name="NightSky" Background="#20283D" CornerRadius="15" Opacity="0"/>
+       <Border x:Name="ThemeFeedback" Background="White" Opacity="0" IsHitTestVisible="False"/>
+       <Canvas x:Name="CloudBank" IsHitTestVisible="False">
+        <Path Fill="#9ECADB" Data="M16,30 V27 Q22,23 29,26 Q32,20 40,23 Q44,15 51,21 Q56,14 62,17 Q64,9 70,10 V30 Z"/>
+        <Path Fill="#F1F9FC" Data="M22,30 Q30,25 35,28 Q42,23 47,26 Q51,20 56,23 Q62,16 70,18 V30 Z"/>
+       </Canvas>
+       <Canvas x:Name="StarField" IsHitTestVisible="False" Opacity="0">
+        <Path Fill="#EEF2FF" Data="M9,8 L10,11 L13,12 L10,13 L9,16 L8,13 L5,12 L8,11 Z M28,5 L29,7 L31,8 L29,9 L28,11 L27,9 L25,8 L27,7 Z M39,17 L40,19 L42,20 L40,21 L39,23 L38,21 L36,20 L38,19 Z"/>
+        <Ellipse Width="2" Height="2" Fill="#EEF2FF" Canvas.Left="18" Canvas.Top="22"/>
+        <Ellipse Width="1.5" Height="1.5" Fill="#EEF2FF" Canvas.Left="45" Canvas.Top="7"/>
+       </Canvas>
+       <Canvas IsHitTestVisible="False">
+        <Canvas x:Name="ThemeOrb" Width="30" Height="30" Canvas.Left="1">
+         <Ellipse Width="42" Height="42" Canvas.Left="-6" Canvas.Top="-6" Fill="#17FFFFFF"/>
+         <Ellipse Width="32" Height="32" Canvas.Left="-1" Canvas.Top="-1" Fill="#16FFFFFF"/>
+         <Ellipse Width="22" Height="22" Canvas.Left="4" Canvas.Top="4" Fill="#ECCA2F" Stroke="#99FFE78A" StrokeThickness="1"/>
+         <Canvas x:Name="MoonSurface" Opacity="0">
+          <Ellipse Width="22" Height="22" Canvas.Left="4" Canvas.Top="4" Fill="#C4C9D1" Stroke="#A1EDF0F6" StrokeThickness="1"/>
+          <Ellipse Width="6" Height="6" Canvas.Left="8" Canvas.Top="12" Fill="#969FAF"/>
+          <Ellipse Width="4" Height="4" Canvas.Left="17" Canvas.Top="7" Fill="#A0A9B8"/>
+          <Ellipse Width="4" Height="4" Canvas.Left="17" Canvas.Top="18" Fill="#969FAF"/>
+         </Canvas>
+        </Canvas>
+       </Canvas>
+       </Grid>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThemeFeedback" Property="Opacity" Value=".1"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="ThemeFeedback" Property="Background" Value="{DynamicResource AccentInk}"/>
+        <Setter TargetName="ThemeFeedback" Property="Opacity" Value=".18"/>
+       </Trigger>
+       <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="ThemeFeedback" Property="Background" Value="Black"/>
+        <Setter TargetName="ThemeFeedback" Property="Opacity" Value=".16"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="ListBox">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style x:Key="DiscordTargets" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox">
+    <ScrollViewer Focusable="False" Background="{TemplateBinding Background}" HorizontalScrollBarVisibility="Disabled"
+     VerticalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+   </ControlTemplate></Setter.Value></Setter>
+   <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".65"/></Trigger></Style.Triggers>
+  </Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="Margin" Value="0,0,0,5"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardCue}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ListBoxItem">
+      <Grid Background="Transparent" MinHeight="34">
+       <Border x:Name="Face" Margin="1" CornerRadius="9"
+        Background="{DynamicResource Control}" UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+       <ContentPresenter x:Name="ItemContent" VerticalAlignment="Center" Margin="10,6"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+         <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="False"/>
+         <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True"/>
+        </MultiDataTrigger.Conditions>
+        <Setter TargetName="Face" Property="Opacity" Value=".57"/><Setter TargetName="ItemContent" Property="Opacity" Value=".57"/>
+       </MultiDataTrigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="MutedText" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Command" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+   <Setter Property="FontFamily" Value="Consolas"/><Setter Property="FlowDirection" Value="LeftToRight"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextWrapping" Value="NoWrap"/>
+  </Style>
+  <Style x:Key="Card" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource Control}"/><Setter Property="BorderBrush" Value="{DynamicResource OutlineRest}"/>
+   <Setter Property="BorderThickness" Value="1.25"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="14,12"/>
+   <Setter Property="UseLayoutRounding" Value="False"/><Setter Property="SnapsToDevicePixels" Value="False"/>
+   <Setter Property="Margin" Value="0,0,0,8"/>
+  </Style>
+  <Style TargetType="ToolTip">
+   <Setter Property="Background" Value="{DynamicResource Control}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+   <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+   <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ToolTip">
+      <Border Margin="1" Padding="8,5" CornerRadius="7" BorderThickness="1.25" BorderBrush="{DynamicResource OutlineRest}"
+       Background="{TemplateBinding Background}" UseLayoutRounding="False" SnapsToDevicePixels="False">
+       <ContentPresenter/>
+      </Border>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="ScrollBar">
+   <Style.Triggers>
+    <Trigger Property="Orientation" Value="Vertical">
+     <Setter Property="Width" Value="10"/>
+     <Setter Property="Template">
+      <Setter.Value>
+       <ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True">
+         <Track.DecreaseRepeatButton>
+          <RepeatButton Command="ScrollBar.PageUpCommand">
+           <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+          </RepeatButton>
+         </Track.DecreaseRepeatButton>
+         <Track.Thumb>
+          <Thumb MinHeight="28">
+           <Thumb.Template>
+            <ControlTemplate TargetType="Thumb">
+             <Border x:Name="Grip" Background="{DynamicResource Muted}" Opacity=".55" CornerRadius="4" Margin="2,1"
+              UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+             <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Opacity" Value=".9"/></Trigger>
+             </ControlTemplate.Triggers>
+            </ControlTemplate>
+           </Thumb.Template>
+          </Thumb>
+         </Track.Thumb>
+         <Track.IncreaseRepeatButton>
+          <RepeatButton Command="ScrollBar.PageDownCommand">
+           <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+          </RepeatButton>
+         </Track.IncreaseRepeatButton>
+        </Track>
+       </ControlTemplate>
+      </Setter.Value>
+     </Setter>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
+ </Window.Resources>
+ <Grid x:Name="Root" Background="{DynamicResource Base}">
+  <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+   <DockPanel Margin="15,0,8,0">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="ReleaseAvailable" Style="{StaticResource Compact}" Margin="0,0,7,0" Visibility="Collapsed" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+     <Button x:Name="Minimize" Style="{StaticResource WinButton}" Margin="0,0,6,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+      <Viewbox Width="12" Height="12" Stretch="Uniform" SnapsToDevicePixels="False">
+       <Path Width="12" Height="12" SnapsToDevicePixels="False" Stroke="{DynamicResource Text}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,6 H11"/>
+      </Viewbox>
+     </Button>
+     <Button x:Name="Close" Style="{StaticResource WinButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+      <Viewbox Width="12" Height="12" Stretch="Uniform" SnapsToDevicePixels="False">
+       <Path Width="12" Height="12" SnapsToDevicePixels="False" Stroke="{DynamicResource Text}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,2 L10,10 M10,2 L2,10"/>
+      </Viewbox>
+     </Button>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Border x:Name="AppMark" Width="22" Height="22" Margin="0,0,8,0" CornerRadius="6" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <TextBlock Text="Vencord Manager" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     <Border Margin="9,0,0,0" Padding="7,2" BorderThickness="1.25" BorderBrush="{DynamicResource OutlineRest}" Background="{DynamicResource Control}" CornerRadius="8"
+      UseLayoutRounding="False" SnapsToDevicePixels="False">
+      <TextBlock x:Name="Version" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Muted}" FlowDirection="LeftToRight"/>
+     </Border>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="57"/><ColumnDefinition x:Name="SidebarColumn" Width="295"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+    <DockPanel Margin="0,14" LastChildFill="False">
+     <Button x:Name="Settings" DockPanel.Dock="Bottom" Style="{StaticResource Round}"/>
+     <Button x:Name="Home" DockPanel.Dock="Top" Style="{StaticResource Round}" Margin="0,0,0,8"/>
+     <Button x:Name="Plugins" DockPanel.Dock="Top" Style="{StaticResource Round}"/>
+    </DockPanel>
+   </Border>
+   <Border x:Name="ConsoleSidebar" Grid.Column="1" Background="{DynamicResource Side}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="18,14,18,13">
+      <DockPanel>
+       <Button x:Name="Refresh" Style="{StaticResource Round}" DockPanel.Dock="Right">
+        <Viewbox Width="15" Height="15" Stretch="Uniform" SnapsToDevicePixels="False">
+         <Path x:Name="RefreshIcon" SnapsToDevicePixels="False" Stroke="{DynamicResource Text}" StrokeThickness="1.55" Data="M18,4 V9 H13 M18,9 A7,7 0 1 0 19,13" Width="15" Height="15" Stretch="Uniform" RenderTransformOrigin=".5,.5"/>
+        </Viewbox>
+       </Button>
+       <StackPanel>
+        <TextBlock Text="Vencord Manager" FontSize="22" FontWeight="SemiBold"/>
+        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+         <Ellipse x:Name="RepoDot" Width="6" Height="6" Margin="0,0,7,0"/>
+         <TextBlock x:Name="RepoStatus" Style="{StaticResource MutedText}"/>
+        </StackPanel>
+       </StackPanel>
+      </DockPanel>
+      <DockPanel Margin="0,16,0,8">
+       <TextBlock x:Name="TargetCount" DockPanel.Dock="Right" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+       <TextBlock x:Name="TargetTitle" FontWeight="SemiBold"/>
+      </DockPanel>
+      <ListBox x:Name="Targets" Style="{StaticResource DiscordTargets}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <TextBlock x:Name="SharedBuild" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,3"/>
+      <Button x:Name="Apply" Margin="0,7,0,0" Height="40" Background="{DynamicResource Primary}" Foreground="{DynamicResource PrimaryText}">
+       <StackPanel Orientation="Horizontal">
+        <ContentControl x:Name="ApplyIcon" Width="24" Height="24" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+        <TextBlock x:Name="ApplyLabel"/>
+       </StackPanel>
+      </Button>
+      <Button x:Name="UpdateAll" Style="{StaticResource Compact}" Margin="0,6,0,0" MinHeight="33"/>
+      <TextBlock x:Name="UpdateAllHint" Style="{StaticResource MutedText}" Margin="1,5,0,0"/>
+      <Border Background="{DynamicResource Line}" Height="1" Margin="0,14,0,12"/>
+      <TextBlock x:Name="Maintenance" FontWeight="SemiBold" Margin="0,0,0,8"/>
+      <Button x:Name="Install" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,6">
+       <StackPanel><TextBlock x:Name="InstallText"/><TextBlock Text="pnpm i" Style="{StaticResource Command}"/></StackPanel>
+      </Button>
+      <Button x:Name="SelfUpdate" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,6">
+       <StackPanel><TextBlock x:Name="SelfText"/><TextBlock Text="pnpm self-update" Style="{StaticResource Command}"/></StackPanel>
+      </Button>
+      <Button x:Name="Pull" Style="{StaticResource MaintenanceButton}">
+       <StackPanel><TextBlock x:Name="PullText"/><TextBlock x:Name="PullCommand" Style="{StaticResource MutedText}"/></StackPanel>
+      </Button>
+      <Expander Style="{StaticResource Disclosure}" Margin="0,10,0,0">
+       <Expander.Header><TextBlock x:Name="StepTitle" FontWeight="SemiBold"/></Expander.Header>
+       <StackPanel Margin="0,8,0,0">
+        <TextBlock x:Name="BackupHint" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
+        <WrapPanel>
+         <Button x:Name="SaveWork" Style="{StaticResource Compact}" Margin="0,0,5,5"/>
+         <Button x:Name="UpdateOnly" Style="{StaticResource Compact}" Margin="0,0,5,5"/>
+         <Button x:Name="RestoreWork" Style="{StaticResource Compact}" Margin="0,0,5,5"/>
+         <Button x:Name="CloseDiscordStep" Style="{StaticResource Compact}" Margin="0,0,5,5"/>
+         <Button x:Name="InjectOnly" Style="{StaticResource Compact}" Margin="0,0,5,5"/>
+         <Button x:Name="OpenDiscordStep" Style="{StaticResource Compact}" Margin="0,0,5,5"/>
+        </WrapPanel>
+       </StackPanel>
+      </Expander>
+      <Expander x:Name="AdvancedActions" Style="{StaticResource Disclosure}" Margin="0,8,0,0">
+       <Expander.Header><TextBlock x:Name="AdvancedTitle" FontWeight="SemiBold"/></Expander.Header>
+       <StackPanel Margin="0,6,0,0">
+        <Button x:Name="TerminalButton" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,5">
+         <StackPanel><TextBlock x:Name="TerminalLabel" TextWrapping="Wrap"/><TextBlock x:Name="TerminalHint" Style="{StaticResource MutedText}"/></StackPanel>
+        </Button>
+        <Button x:Name="Uninject" Style="{StaticResource MaintenanceButton}" Background="{DynamicResource DangerControl}" Foreground="{DynamicResource Error}">
+         <TextBlock x:Name="UninjectLabel" TextWrapping="Wrap"/>
+        </Button>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+   <Grid x:Name="MainViews" Grid.Column="2" Margin="20,18,20,16">
+    <Grid x:Name="ConsoleView">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,13">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+       <Border Padding="9,4" Margin="0,0,5,0" VerticalAlignment="Center" Background="{DynamicResource Control}" BorderBrush="{DynamicResource OutlineRest}" BorderThickness="1.25" CornerRadius="16"
+        UseLayoutRounding="False" SnapsToDevicePixels="False">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+         <Ellipse x:Name="StatusDot" Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center"/>
+         <TextBlock x:Name="Status" VerticalAlignment="Center" MaxWidth="150" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+       </Border>
+       <Button x:Name="Copy" Style="{StaticResource Round}" Margin="0,0,5,0"/>
+       <Button x:Name="Clear" Style="{StaticResource Round}"/>
+      </StackPanel>
+      <StackPanel>
+       <TextBlock x:Name="ConsoleTitle" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,5"/>
+       <Button x:Name="CopyPath" Style="{StaticResource Compact}" HorizontalAlignment="Left">
+        <TextBlock x:Name="RepoPath" Style="{StaticResource Command}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"/>
+       </Button>
+      </StackPanel>
+     </DockPanel>
+     <Border Grid.Row="1" Background="{DynamicResource Console}" BorderBrush="{DynamicResource OutlineRest}" BorderThickness="1.25" CornerRadius="11"
+      UseLayoutRounding="False" SnapsToDevicePixels="False">
+      <Grid>
+       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <DockPanel>
+        <TextBlock x:Name="ConsoleGuidance" DockPanel.Dock="Top" Style="{StaticResource MutedText}" Padding="14,11,14,0"/>
+        <TextBlock x:Name="SetupProgress" DockPanel.Dock="Top" Style="{StaticResource MutedText}" FontWeight="SemiBold" Padding="14,10,14,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <Button x:Name="RetrySetup" DockPanel.Dock="Top" Style="{StaticResource Compact}" HorizontalAlignment="Left" Margin="13,5" Visibility="Collapsed"/>
+        <TextBlock x:Name="ConsoleNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,6" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top" Padding="13,6,13,0"/>
+       <RichTextBox x:Name="Log" IsReadOnly="True" BorderThickness="0" Padding="14,12" Background="Transparent" IsUndoEnabled="False"
+        Foreground="{DynamicResource Text}" SelectionBrush="{DynamicResource Selection}" FontFamily="Consolas" FontSize="13"
+        FlowDirection="LeftToRight" VerticalScrollBarVisibility="Auto"/>
+       </DockPanel>
+       <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,10">
+        <StackPanel>
+         <TextBlock x:Name="LogNotice" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,5"/>
+         <WrapPanel Margin="0,0,0,3" FlowDirection="LeftToRight">
+          <Button x:Name="GitStatus" Style="{StaticResource Compact}" Content="git status" FontFamily="Consolas" Margin="0,0,5,0"/>
+          <Button x:Name="QuickBuild" Style="{StaticResource Compact}" Content="pnpm build" FontFamily="Consolas" Margin="0,0,5,0"/>
+          <Button x:Name="StopCommand" Style="{StaticResource Compact}" Margin="0,0,5,5" />
+          <Button x:Name="FinishInput" Style="{StaticResource Compact}" Margin="0,0,5,5" />
+         </WrapPanel>
+         <TextBlock x:Name="InputLabel" Style="{StaticResource MutedText}" Margin="2,0,0,4"/>
+         <DockPanel>
+          <Button x:Name="Send" DockPanel.Dock="Right" Style="{StaticResource Round}" Width="44" Height="44" Margin="7,0,0,0"/>
+          <Border x:Name="CommandFrame" Margin="1" Background="{DynamicResource CommandFrame}" BorderBrush="{DynamicResource OutlineRest}" BorderThickness="1.25" Padding="3" CornerRadius="13" FlowDirection="LeftToRight" UseLayoutRounding="False" SnapsToDevicePixels="False">
+           <Border x:Name="CommandInset" Background="{DynamicResource CommandInset}" BorderBrush="{DynamicResource CommandWellEdge}" BorderThickness="1.25" CornerRadius="10">
+            <DockPanel>
+            <ContentControl x:Name="CommandIcon" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="9,0,3,0"/>
+             <Grid>
+              <TextBox x:Name="Input" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Text}" FocusVisualStyle="{x:Null}" UseLayoutRounding="True"
+           CaretBrush="{DynamicResource Text}" SelectionBrush="{DynamicResource Selection}" FontFamily="Consolas" FontSize="14"
+               VerticalContentAlignment="Center" Padding="8,4" FlowDirection="LeftToRight" MinHeight="34"/>
+             </Grid>
+            </DockPanel>
+           </Border>
+          </Border>
+         </DockPanel>
+        </StackPanel>
+       </Border>
+      </Grid>
+     </Border>
+     <DockPanel Grid.Row="2" Margin="2,8,2,0">
+      <TextBlock x:Name="TargetFooter" DockPanel.Dock="Right" Style="{StaticResource MutedText}" Margin="8,0,0,0"/>
+      <TextBlock x:Name="ConsoleHint" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+    </Grid>
+    <DockPanel x:Name="PluginsView" Visibility="Collapsed">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
+      <StackPanel>
+       <TextBlock x:Name="PluginTitle" FontSize="21" FontWeight="SemiBold"/>
+       <TextBlock x:Name="PluginHint" Style="{StaticResource MutedText}" Margin="0,5,0,0"/>
+      </StackPanel>
+     </DockPanel>
+     <TextBlock x:Name="PluginNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,6" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top"/>
+     <TextBlock x:Name="PluginEmpty" DockPanel.Dock="Top" Style="{StaticResource MutedText}" Visibility="Collapsed"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="PluginList" Tag="2">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+     </ScrollViewer>
+    </DockPanel>
+    <DockPanel x:Name="SettingsView" Visibility="Collapsed">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
+      <TextBlock x:Name="PreferencesTitle" FontSize="21" FontWeight="SemiBold"/>
+     </DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Button x:Name="ReleaseCheck" Style="{StaticResource Compact}" DockPanel.Dock="Right"/>
+      <TextBlock x:Name="ReleaseVersion" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+     </DockPanel>
+     <TextBlock x:Name="SettingsNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,6" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <Button x:Name="Browse" DockPanel.Dock="Right" Style="{StaticResource Round}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+         <StackPanel><TextBlock x:Name="FolderTitle" FontWeight="SemiBold"/><TextBlock x:Name="SettingsPath" Style="{StaticResource Command}" Margin="0,4,0,0"/></StackPanel>
+        </DockPanel>
+       </Border>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <CheckBox x:Name="AutoStash" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+         <StackPanel><TextBlock x:Name="StashTitle" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="StashInfo" Style="{StaticResource MutedText}" Margin="0,4,0,0"/></StackPanel>
+        </DockPanel>
+       </Border>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <CheckBox x:Name="ClearBefore" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+         <StackPanel><TextBlock x:Name="ClearTitle" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="ClearInfo" Style="{StaticResource MutedText}" Margin="0,4,0,0"/></StackPanel>
+        </DockPanel>
+       </Border>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <CheckBox x:Name="WarnBeforeClosingDiscord" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+         <StackPanel>
+          <TextBlock x:Name="DiscordCloseTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock x:Name="DiscordCloseInfo" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+         </StackPanel>
+        </DockPanel>
+       </Border>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <CheckBox x:Name="ThemeButton" Style="{StaticResource ThemeSwitch}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+         <StackPanel><TextBlock x:Name="ThemeTitle" FontWeight="SemiBold"/><TextBlock x:Name="ThemeText" Style="{StaticResource MutedText}" Margin="0,4,0,0"/></StackPanel>
+        </DockPanel>
+       </Border>
+       <Border Style="{StaticResource Card}">
+        <StackPanel>
+         <TextBlock x:Name="AccentTitle" FontWeight="SemiBold" Margin="0,0,0,8"/>
+         <Grid Margin="0,1,0,1">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel>
+          <Slider x:Name="AccentSlider" Template="{StaticResource AccentTrack}" Background="{DynamicResource AccentSpectrum}" FlowDirection="LeftToRight" Minimum="0" Maximum="360" SmallChange="1" LargeChange="15"
+            IsMoveToPointEnabled="True" Height="32" VerticalAlignment="Center" FocusVisualStyle="{StaticResource KeyboardCue}">
+</Slider>
+          <Slider x:Name="AccentBrightness" Template="{StaticResource AccentTrack}" Background="{DynamicResource AccentBrightnessRamp}"
+            FlowDirection="LeftToRight" Minimum="0" Maximum="1" SmallChange=".01" LargeChange=".1" IsMoveToPointEnabled="True"
+            Height="32" FocusVisualStyle="{StaticResource KeyboardCue}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+           <Button x:Name="SilverAccentButton" Style="{StaticResource Round}" Width="32" Height="32" Margin="0,0,7,0">
+            <Ellipse Width="16" Height="16" Fill="{DynamicResource SilverAccent}"/>
+           </Button>
+           <Ellipse Width="15" Height="15" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
+           <TextBox x:Name="AccentHexValue" Width="58" Padding="2,1" BorderThickness="0" FocusVisualStyle="{StaticResource KeyboardCue}" CaretBrush="{DynamicResource Text}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Muted}"
+             FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="4,0,0,0">
+            <TextBox.Style><Style TargetType="TextBox">
+             <Setter Property="Background" Value="Transparent"/>
+             <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter Property="Background" Value="{DynamicResource CommandInset}"/>
+             </Trigger></Style.Triggers>
+            </Style></TextBox.Style>
+           </TextBox>
+          </StackPanel>
+         </Grid>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Card}">
+        <StackPanel>
+         <TextBlock x:Name="LanguageTitle" FontWeight="SemiBold" Margin="0,0,0,8"/>
+         <ListBox x:Name="Languages">
+          <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBoxItem Content="Français" Tag="fr" Margin="0,0,5,4"/><ListBoxItem Content="English" Tag="en" Margin="0,0,5,4"/>
+          <ListBoxItem Content="Türkçe" Tag="tr" Margin="0,0,5,4"/><ListBoxItem Content="الدارجة المغربية" Tag="ar"/>
+         </ListBox>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Card}"><StackPanel>
+        <TextBlock x:Name="ToolsTitle" FontWeight="SemiBold"/>
+        <TextBlock x:Name="ToolsHint" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+        <Button x:Name="FullSetup" Style="{StaticResource Pill}" HorizontalAlignment="Left" Margin="0,0,0,7" Background="{DynamicResource Primary}" Foreground="{DynamicResource PrimaryText}"/>
+        <WrapPanel><Button x:Name="CheckTools" Style="{StaticResource Compact}" Background="{DynamicResource ToggleOff}" Margin="0,0,5,5" />
+<Button x:Name="SetupAll" Style="{StaticResource Compact}" Margin="0,0,5,5" /></WrapPanel>
+        <Expander x:Name="SeparateTools" Style="{StaticResource Disclosure}" Margin="0,6,0,0"><Expander.Header><TextBlock x:Name="SetupSeparate" FontWeight="SemiBold"/></Expander.Header><WrapPanel Margin="0,6,0,0">
+<Button x:Name="SetupGit" Style="{StaticResource Compact}" Margin="0,0,5,5" />
+<Button x:Name="SetupNode" Style="{StaticResource Compact}" Margin="0,0,5,5" />
+<Button x:Name="SetupPnpm" Style="{StaticResource Compact}" Margin="0,0,5,5" /></WrapPanel></Expander>
+       </StackPanel></Border>
+       <Border Style="{StaticResource Card}"><DockPanel>
+        <CheckBox x:Name="LegacyEncoding" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        <StackPanel><TextBlock x:Name="EncodingTitle" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="EncodingHint" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel>
+       </DockPanel></Border>
+      </StackPanel>
+     </ScrollViewer>
+    </DockPanel>
+   </Grid>
+  </Grid>
+ </Grid>
+</Window>
