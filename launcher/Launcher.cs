@@ -46,6 +46,8 @@ internal sealed partial class Launcher
         app.Run(new Launcher().window);
     }
 
+    static Launcher() { EffectFiles.Register(); }
+
     private Launcher()
     {
         repo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vencord");
@@ -164,6 +166,7 @@ internal sealed partial class Launcher
 
         InitializeUiverseControls();
         InitializeAccentPicker();
+        InitializeConsoleBackground();
         InitializeActionIcons();
         InitializeOperations();
         InitializeAppUpdates();
@@ -216,6 +219,7 @@ internal sealed partial class Launcher
             ((ListBoxItem)View<ListBox>("CategoryFilter").Items[i - 1]).Content = label;
             View<TextBlock>("CategoryHeading"+i).Text = label;
         }
+        TranslateConsoleBackground();
         TranslateOperations();
         TranslateAppUpdates();
         UpdateControls();
@@ -410,6 +414,17 @@ internal sealed partial class Launcher
             if (values.Length > 6 && values[6] == "850") legacyCodePage = 850;
             firstSetupCompleted = values.Length > 7 && values[7] == "1";
             if (values.Length > 8) warnBeforeClosingDiscord = values[8] != "0";
+            LoadConsoleBackground(values);
+            if (values.Length > 14)
+            {
+                titleCustom = values[11] == "1";
+                titleValue = values[12];
+                int n;
+                if (int.TryParse(values[13],out n)) titleStyle = Math.Max(0,Math.Min(5,n));
+                if (int.TryParse(values[14],out n)) titleSize = Math.Max(14,Math.Min(36,n));
+            }
+            Color titleColor;
+            if (values.Length > 10 && TryAccentHex(values[10], out titleColor)) wordmarkColor = titleColor;
         }
         catch (IOException) { preferenceNotice = true; }
         catch (UnauthorizedAccessException) { preferenceNotice = true; }
@@ -429,6 +444,7 @@ internal sealed partial class Launcher
     {
         Directory.CreateDirectory(Path.GetDirectoryName(preferencesFile));
         WriteAtomic(preferencesFile, new[] { "dark", language, repo, autoStash ? "1" : "0",
-            clearBefore ? "1" : "0", useSilverAccent ? "silver" : AccentHex(customAccent), legacyCodePage.ToString(), firstSetupCompleted ? "1" : "0", warnBeforeClosingDiscord ? "1" : "0" });
+            clearBefore ? "1" : "0", useSilverAccent ? "silver" : AccentHex(customAccent), legacyCodePage.ToString(), firstSetupCompleted ? "1" : "0", warnBeforeClosingDiscord ? "1" : "0",
+            ConsoleBackgroundPreferences(), wordmarkColor.HasValue ? AccentHex(wordmarkColor.Value) : "", titleCustom ? "1":"0", titleValue, titleStyle.ToString(), titleSize.ToString() });
     }
 }
