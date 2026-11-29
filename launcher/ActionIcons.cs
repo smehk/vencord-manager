@@ -31,7 +31,7 @@ internal sealed partial class Launcher
         View<ContentControl>("ApplyIcon").Content = applyMonitor;
         WireActionIcon(View<Button>("Apply"), applyMonitor);
 
-        var terminal = CreateActionIcon(IconKind.Terminal, 19, "AccentInk");
+        var terminal = CreateActionIcon(IconKind.Terminal, 19, "Text");
         View<ContentControl>("CommandIcon").Content = terminal;
         WireActionIcon(input, terminal);
     }

@@ -69,6 +69,7 @@ internal sealed class SmokeTests
             Require(window.IsLoaded && window.ActualWidth > 0 && window.Title == "Vencord Manager",
                 "La fenêtre WPF s’ouvre.");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
+            TestSceneSettings();
             var list = (ListBox)window.FindName("Targets");
             var row = (ListBoxItem)list.Items[0];
             window.UpdateLayout();
@@ -81,6 +82,35 @@ internal sealed class SmokeTests
             TestFalseInstallerSuccess();
         }
         finally { window.Close(); }
+    }
+
+    private void TestSceneSettings()
+    {
+        Call("Navigate", "Settings");
+        var categories = (ListBox)window.FindName("CategoryFilter");
+        Require(categories.Items.Count == 3 && categories.SelectedIndex == 0, "Trois catégories, Général sélectionné.");
+        categories.SelectedIndex = 1;
+        var choice = (ComboBox)window.FindName("SceneChoice");
+        var brightness = (Slider)window.FindName("SceneBrightness");
+        var frame = (Border)window.FindName("SceneFrame");
+        int original = choice.SelectedIndex;
+        choice.SelectedIndex = 4;
+        brightness.Value = 120;
+        choice.SelectedIndex = 2;
+        choice.SelectedIndex = 4;
+        Require(brightness.Value == 120 && ((TextBlock)window.FindName("ScenePercent")).Text == "120%",
+            "La luminosité est conservée pour chaque motif.");
+        ((Button)window.FindName("SceneReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(brightness.Value == 100, "La réinitialisation restaure la luminosité.");
+        window.Width = 1300;
+        window.UpdateLayout();
+        Require(Grid.GetColumn(frame) == 1, "L’aperçu est à droite sur une fenêtre large.");
+        window.Width = 650;
+        window.UpdateLayout();
+        Require(Grid.GetRow(frame) == 1 && frame.ActualWidth > 150, "L’aperçu passe dessous sur une petite fenêtre.");
+        choice.SelectedIndex = original;
+        window.Width = 1120;
+        Call("Navigate", "Home");
     }
 
     private void TestTargetedRestart()

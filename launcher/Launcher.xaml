@@ -52,6 +52,41 @@
     <Border Margin="2" CornerRadius="7" BorderThickness="1.5" BorderBrush="{DynamicResource AccentInk}" IsHitTestVisible="False"/>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="SceneMenu" TargetType="ComboBox">
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="Height" Value="36"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardCue}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid><ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border CornerRadius="8" Background="{DynamicResource Control}" BorderThickness="1" BorderBrush="{DynamicResource Line}"/></ControlTemplate></ToggleButton.Template>
+    </ToggleButton><DockPanel Margin="12,0" IsHitTestVisible="False" VerticalAlignment="Center"><Path DockPanel.Dock="Right" Data="M0,0 L4,4 8,0" Stroke="{DynamicResource Muted}" VerticalAlignment="Center"/><ContentPresenter Content="{TemplateBinding SelectionBoxItem}" Margin="0,0,8,0"/></DockPanel>
+    <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"><Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Background="{DynamicResource Control}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4" CornerRadius="8"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/></Border></Popup></Grid>
+   </ControlTemplate></Setter.Value></Setter>
+   <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="ItemFace" CornerRadius="5" Padding="8,5" Background="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemFace" Property="Background" Value="{DynamicResource ToggleOff}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Field" TargetType="TextBox">
+   <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
+   <Setter Property="SelectionBrush" Value="{DynamicResource Selection}"/><Setter Property="Height" Value="36"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+    <Border x:Name="FieldFace" CornerRadius="8" Background="{DynamicResource Control}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="10,0"
+     UseLayoutRounding="False" SnapsToDevicePixels="False">
+     <Grid VerticalAlignment="Center">
+      <TextBlock x:Name="FieldHint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" Margin="2,0,0,0" IsHitTestVisible="False" Visibility="Collapsed"
+       TextTrimming="CharacterEllipsis"/>
+      <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+     </Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="Text" Value=""><Setter TargetName="FieldHint" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="FieldFace" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+     <Trigger Property="IsKeyboardFocusWithin" Value="True">
+      <Setter TargetName="FieldFace" Property="BorderBrush" Value="{DynamicResource AccentEdge}"/>
+      <Setter TargetName="FieldFace" Property="Background" Value="{DynamicResource CommandInset}"/>
+     </Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="FieldFace" Property="Opacity" Value=".48"/><Setter TargetName="PART_ContentHost" Property="Opacity" Value=".48"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="Disclosure" TargetType="Expander">
    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
@@ -319,7 +354,7 @@
         </Viewbox>
        </Button>
        <StackPanel>
-        <TextBlock Text="Vencord Manager" FontSize="22" FontWeight="SemiBold"/>
+        <ContentControl x:Name="WordmarkHost" HorizontalContentAlignment="Stretch"/>
         <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
          <Ellipse x:Name="RepoDot" Width="6" Height="6" Margin="0,0,7,0"/>
          <TextBlock x:Name="RepoStatus" Style="{StaticResource MutedText}"/>
@@ -403,18 +438,20 @@
      </DockPanel>
      <Border Grid.Row="1" Background="{DynamicResource Console}" BorderBrush="{DynamicResource OutlineRest}" BorderThickness="1.25" CornerRadius="11"
       UseLayoutRounding="False" SnapsToDevicePixels="False">
-      <Grid>
+      <Grid x:Name="ConsoleBackgroundHost" Background="Transparent">
        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
        <DockPanel>
         <TextBlock x:Name="ConsoleGuidance" DockPanel.Dock="Top" Style="{StaticResource MutedText}" Padding="14,11,14,0"/>
         <TextBlock x:Name="SetupProgress" DockPanel.Dock="Top" Style="{StaticResource MutedText}" FontWeight="SemiBold" Padding="14,10,14,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <Button x:Name="RetrySetup" DockPanel.Dock="Top" Style="{StaticResource Compact}" HorizontalAlignment="Left" Margin="13,5" Visibility="Collapsed"/>
         <TextBlock x:Name="ConsoleNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,6" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top" Padding="13,6,13,0"/>
+       <Grid>
        <RichTextBox x:Name="Log" IsReadOnly="True" BorderThickness="0" Padding="14,12" Background="Transparent" IsUndoEnabled="False"
         Foreground="{DynamicResource Text}" SelectionBrush="{DynamicResource Selection}" FontFamily="Consolas" FontSize="13"
         FlowDirection="LeftToRight" VerticalScrollBarVisibility="Auto"/>
+       </Grid>
        </DockPanel>
-       <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,10">
+       <Border Grid.Row="1" Padding="12,10">
         <StackPanel>
          <TextBlock x:Name="LogNotice" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,5"/>
          <WrapPanel Margin="0,0,0,3" FlowDirection="LeftToRight">
@@ -533,6 +570,38 @@
             </Style></TextBox.Style>
            </TextBox>
           </StackPanel>
+         </Grid>
+        </StackPanel></Border>
+<Border Padding="14,11" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"><StackPanel>
+<TextBlock x:Name="TitleHeading" FontWeight="SemiBold"/><WrapPanel Margin="0,8,0,6"><ComboBox x:Name="TitleMode" Width="155" Style="{StaticResource SceneMenu}"/><TextBox x:Name="TitleInput" Style="{StaticResource Field}" MaxLength="40" Width="165" Margin="6,0"/><ComboBox x:Name="TitleStyle" Width="138" Style="{StaticResource SceneMenu}"/></WrapPanel>
+<DockPanel><TextBlock x:Name="TitleSizeLabel" VerticalAlignment="Center" Margin="0,0,8,0"/><Slider x:Name="TitleSize" Minimum="14" Maximum="36" SmallChange="1" LargeChange="4" TickFrequency="1" IsSnapToTickEnabled="True" FocusVisualStyle="{StaticResource KeyboardCue}"/></DockPanel>
+<WrapPanel x:Name="WordmarkSettings" Margin="0,6,0,0"/></StackPanel></Border>
+<Border Padding="14,11" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"><StackPanel>
+         <Grid x:Name="SceneLayout">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="7*"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <StackPanel x:Name="SceneControls">
+           <DockPanel><TextBlock x:Name="SceneActiveLabel" DockPanel.Dock="Right" Style="{StaticResource MutedText}" FontSize="10"/><TextBlock x:Name="SceneHeading" FontWeight="SemiBold" FontSize="12"/></DockPanel>
+           <ComboBox x:Name="SceneChoice" Style="{StaticResource SceneMenu}" Margin="0,7,0,0"/>
+           <StackPanel x:Name="SceneOptions"><Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,12"/>
+            <StackPanel><TextBlock x:Name="SceneColorLabel" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"/><WrapPanel x:Name="SceneSwatches"/></StackPanel>
+            <Grid Margin="0,6,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+             <Border Background="{DynamicResource Control}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Margin="0,0,6,0" Padding="4,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="SceneColorButton" Style="{StaticResource Compact}" Width="23" Padding="0" Background="Transparent"><Border x:Name="SceneColorChip" Width="16" Height="16" CornerRadius="5"/></Button>
+              <TextBox x:Name="SceneHex" Width="61" MaxLength="7" FontSize="12" VerticalAlignment="Center" FontFamily="Consolas" FlowDirection="LeftToRight" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Text}"/>
+             </StackPanel></Border><ComboBox x:Name="ScenePreset" Grid.Column="1" Style="{StaticResource SceneMenu}"/></Grid>
+            <DockPanel><TextBlock x:Name="ScenePercent" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11"/><TextBlock x:Name="SceneBrightnessLabel" Style="{StaticResource MutedText}"/></DockPanel>
+            <Slider x:Name="SceneBrightness" Minimum="20" Maximum="180" SmallChange="1" LargeChange="10" FocusVisualStyle="{StaticResource KeyboardCue}"/>
+            <Border Height="1" Background="{DynamicResource Line}" Margin="0,8,0,5"/>
+            <DockPanel><Button x:Name="SceneReset" DockPanel.Dock="Right" Style="{StaticResource Compact}" Background="Transparent"/><TextBlock x:Name="SceneHint" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+           </StackPanel>
+          </StackPanel>
+          <Border x:Name="SceneFrame" Grid.Column="1" Margin="16,0,0,0" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Console}">
+           <Grid x:Name="SceneTerminal" MinHeight="185"><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition/></Grid.RowDefinitions>
+            <DockPanel Margin="11,0" VerticalAlignment="Center"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Ellipse x:Name="SceneLiveDot" Height="5" Width="5" Margin="0,0,6,0"/><TextBlock x:Name="SceneLiveLabel" Style="{StaticResource MutedText}" FontSize="10"/></StackPanel>
+             <TextBlock Foreground="{DynamicResource Muted}" FontFamily="Consolas" FontSize="11" Text="● ● ●   bash — renderer"/></DockPanel>
+            <Grid x:Name="ScenePreview" Grid.Row="1" Background="{DynamicResource Console}"/></Grid>
+          </Border>
          </Grid>
         </StackPanel></Border></StackPanel></Border></StackPanel><StackPanel x:Name="SettingsGroup3" Visibility="Collapsed"><TextBlock x:Name="CategoryHeading3" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentInk}" Margin="2,12,0,8"/><Border Style="{StaticResource Card}" Padding="0"><StackPanel><Border Padding="14,11" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,0"><StackPanel>
         <TextBlock x:Name="ToolsTitle" FontWeight="SemiBold"/>

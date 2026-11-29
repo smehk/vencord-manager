@@ -1,4 +1,4 @@
-﻿param([string] $Executable)
+﻿param([string] $Executable, [switch] $SkipEffects)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,6 +29,20 @@ try {
     & $harness $binary $scratch $stub
     if ($LASTEXITCODE -ne 0) { throw 'Un test a échoué.' }
     Write-Host 'Les quatre scénarios sont passés.'
+
+    if ($SkipEffects) {
+        Write-Host 'Test des effets ignoré (-SkipEffects).'
+    } else {
+        # Needs the Microsoft Edge WebView2 runtime. Opens a small window for about 30 seconds.
+        $effects = Join-Path $scratch 'EffectsTest.exe'
+        & $compiler /nologo "/out:$effects" "/reference:$framework\System.Xaml.dll" /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll @references (Join-Path $PSScriptRoot 'EffectsTest.cs')
+        if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation du test des effets.' }
+        & $effects $binary
+        if ($LASTEXITCODE -ne 0) { throw 'Le test des fonds de console a échoué.' }
+        & $effects $binary --titles
+        if ($LASTEXITCODE -ne 0) { throw 'Le test des titres animés a échoué.' }
+        Write-Host 'Les fonds de console et les titres animés sont affichés.'
+    }
 } finally {
     $resolved = (Resolve-Path -LiteralPath $scratch).ProviderPath
     if ((Split-Path -Parent $resolved) -eq $parent -and (Split-Path -Leaf $resolved) -match '^vcmqa-[a-f0-9]{12}$') {
