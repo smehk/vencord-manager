@@ -22,7 +22,7 @@ internal sealed partial class Launcher
 
     private Color CurrentAccent()
     {
-        return useSilverAccent ? ParseColor(dark ? "#E4E4E7" : "#3F3F46") : customAccent;
+        return useSilverAccent ? ParseColor("#E4E4E7") : customAccent;
     }
 
     private static string AccentHex(Color color)
