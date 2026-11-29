@@ -75,6 +75,7 @@ internal sealed partial class Launcher
 
         View<Button>("Home").Click += (s, e) => Navigate("Home");
         View<Button>("Plugins").Click += (s, e) => Navigate("Plugins");
+        InitializePluginImport();
         View<Button>("Settings").Click += (s, e) => Navigate("Settings");
         View<Button>("Minimize").Click += (s, e) => SystemCommands.MinimizeWindow(window);
         View<Button>("Close").Click += (s, e) => window.Close();
@@ -154,7 +155,7 @@ internal sealed partial class Launcher
             if (!busy) return;
             e.Cancel = true;
             if (closeAfterTask) return;
-            string choice = Ask(T(installerWriting ? "CloseWait" : "CloseRunning"),
+            string choice = Ask(T(importingPlugins ? "PluginImportClose" : installerWriting ? "CloseWait" : "CloseRunning"),
                 "WaitThenClose", installerWriting ? null : "StopThenClose", "GoBack");
             if (choice == "GoBack") return;
             if (!busy) { QueueClose(); return; }
@@ -203,6 +204,8 @@ internal sealed partial class Launcher
         AutomationProperties.SetName(targets, T("TargetTitle"));
         AutomationProperties.SetName(languages, T("LanguageTitle"));
         AutomationProperties.SetName(log, T("ConsoleTitle"));
+        View<TextBlock>("ImportPluginLabel").Text = T("ImportPlugin");
+        AutomationProperties.SetName(View<Button>("ImportPlugin"), T("ImportPlugin"));
         AutomationProperties.SetName(View<CheckBox>("AutoStash"), T("StashTitle"));
         AutomationProperties.SetName(View<CheckBox>("ClearBefore"), T("ClearTitle"));
         AutomationProperties.SetName(View<CheckBox>("WarnBeforeClosingDiscord"), T("DiscordCloseTitle"));
@@ -218,21 +221,27 @@ internal sealed partial class Launcher
     private async Task InWorkflow(Func<Task> run, bool requiresRepo = true)
     {
         if (busy) return;
-        FileStream exclusive;
+        FileStream exclusive = AcquireOperationLock();
+        if (exclusive == null) return;
+        using (exclusive) await ExecuteWorkflow(run, requiresRepo);
+    }
+
+    // Shared by every task that writes to the Vencord folder, across Manager windows.
+    private FileStream AcquireOperationLock()
+    {
         try
         {
             string settings = Path.GetDirectoryName(preferencesFile);
             Directory.CreateDirectory(settings);
-            exclusive = new FileStream(Path.Combine(settings, "operation.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+            return new FileStream(Path.Combine(settings, "operation.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         }
         catch (IOException error)
         {
             int code = error.HResult & 0xffff;
             ReportNotice(code == 32 || code == 33 ? "OperationBusy" : "PreferencesError");
-            return;
+            return null;
         }
-        catch (UnauthorizedAccessException) { ReportNotice("PreferencesError"); return; }
-        using (exclusive) await ExecuteWorkflow(run, requiresRepo);
+        catch (UnauthorizedAccessException) { ReportNotice("PreferencesError"); return null; }
     }
 
     private async Task ExecuteWorkflow(Func<Task> run, bool requiresRepo)
@@ -320,6 +329,7 @@ internal sealed partial class Launcher
 
     private void UpdateControls()
     {
+        View<Button>("ImportPlugin").IsEnabled = !busy;
         bool hasTarget = SelectedTarget() != null;
         View<Button>("Apply").IsEnabled = !busy && hasTarget && repoValid;
         View<Button>("Uninject").IsEnabled = !busy && hasTarget && repoValid;
