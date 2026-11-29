@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">Vencord Manager</title>
+  <desc id="desc">Vencord Manager installe Vencord et tes plugins dans Discord sur Windows. À droite, sa console déroule les vraies étapes : git clone, pnpm install, pnpm build, puis l'installateur officiel, jusqu'à « Appliqué à Stable ».</desc>
+
+  <rect width="1200" height="360" rx="20" fill="#101013"/>
+
+  <g id="title-block" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif">
+    <text x="64" y="104" font-family="'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace" font-size="20" fill="#A8A8B1">Windows · Vencord · Discord</text>
+    <text x="62" y="176" font-size="64" font-weight="600" fill="#E4E4E7">Vencord Manager</text>
+    <text x="64" y="232" font-size="26" fill="#A8A8B1">Installe Vencord et tes plugins dans Discord,</text>
+    <text x="64" y="268" font-size="26" fill="#A8A8B1">sans terminal ni commande à taper.</text>
+  </g>
+
+  <g id="console" transform="translate(664 48)">
+    <rect width="472" height="264" rx="14" fill="#17171B"/>
+    <rect width="472" height="264" rx="14" fill="none" stroke="#E4E4E7" stroke-opacity=".10"/>
+    <g font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif">
+      <text x="28" y="44" font-size="20" font-weight="600" fill="#E4E4E7">Console</text>
+      <text x="444" y="44" font-size="18" fill="#A8A8B1" text-anchor="end">Étape 4/4</text>
+    </g>
+    <g id="steps">
+      <rect x="28" y="60" width="98" height="4" rx="2" fill="#E4E4E7"/>
+      <rect x="132" y="60" width="98" height="4" rx="2" fill="#E4E4E7"/>
+      <rect x="236" y="60" width="98" height="4" rx="2" fill="#E4E4E7"/>
+      <rect x="340" y="60" width="104" height="4" rx="2" fill="#E4E4E7"/>
+    </g>
+    <g font-family="'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace" font-size="20">
+      <text x="28" y="106"><tspan fill="#A8A8B1">❯ </tspan><tspan fill="#E4E4E7">git clone Vendicated/Vencord</tspan></text>
+      <text x="28" y="140"><tspan fill="#A8A8B1">❯ </tspan><tspan fill="#E4E4E7">pnpm install</tspan></text>
+      <text x="28" y="174"><tspan fill="#A8A8B1">❯ </tspan><tspan fill="#E4E4E7">pnpm build</tspan></text>
+      <text x="28" y="208"><tspan fill="#A8A8B1">❯ </tspan><tspan fill="#E4E4E7">VencordInstallerCli --install</tspan></text>
+    </g>
+    <circle cx="34" cy="236" r="5" fill="#83E1AC"/>
+    <text x="48" y="243" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="20" fill="#83E1AC">Appliqué à Stable</text>
+  </g>
+</svg>
