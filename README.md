@@ -12,6 +12,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-101013?style=flat-square" alt="Licence GPL-3.0"></a>
 </p>
 
+<p align="center"><b>Français</b> · <a href="README.en.md">English</a></p>
+
 Vencord Manager est une application Windows qui installe [Vencord](https://vencord.dev) sur Discord et le garde à jour. Elle prépare tout ce qu'il faut, compile Vencord avec tes plugins et l'applique à Discord en un clic. Tu n'as besoin ni de terminal, ni de connaissances en programmation.
 
 <p align="center">
@@ -111,6 +113,18 @@ Retire d'abord Vencord de Discord (voir plus haut), puis désinstalle l'applicat
 - Installation sans fenêtre : `VencordManagerSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
 - Chaque [version](https://github.com/smehk/vencord-manager-downloads/releases) propose aussi `VencordManager.exe`, un seul fichier sans installation.
 </details>
+
+## Personnalisation
+
+L'interface est sombre, et tu peux l'adapter à ton goût dans **Paramètres → Apparence & Console** :
+
+- la couleur d'accent de toute l'application ;
+- le titre du panneau : ton propre texte, un style animé, sa taille et sa couleur ;
+- un fond animé pour la console, parmi sept motifs, avec sa couleur, sa luminosité et un aperçu en direct.
+
+<p align="center">
+  <img src="docs/assets/personnalisation.png" width="100%" alt="Paramètres, catégorie Apparence et Console : couleur d'accent ambre, titre Vencord Manager en style Elastic Mesh, fond de console Crystalized Ball avec son aperçu en direct">
+</p>
 
 ## Architecture
 
