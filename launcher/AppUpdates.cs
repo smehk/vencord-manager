@@ -46,6 +46,33 @@ internal sealed partial class Launcher
             if (ready) window.Close();
         };
         window.Loaded += async (s, e) => await CheckAppUpdate(false);
+        Task.Run(() => RemoveStaleUpdateFolders());
+    }
+
+    // The update helper cannot delete its own folder while it runs, so the next launch clears it.
+    private static void RemoveStaleUpdateFolders()
+    {
+        try
+        {
+            string running = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            var cutoff = DateTime.UtcNow.AddMinutes(-10);
+            foreach (string folder in Directory.EnumerateDirectories(Path.GetTempPath(), "vcm-up-*"))
+            {
+                try
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), "^vcm-up-[0-9a-f]{32}$")) continue;
+                    if (String.Equals(folder.TrimEnd('\\'), running.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
+                    if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
+                    if (Directory.GetCreationTimeUtc(folder) > cutoff) continue;
+                    Directory.Delete(folder, true);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (System.Security.SecurityException) { }
     }
 
     private void TranslateAppUpdates()
