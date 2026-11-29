@@ -27,7 +27,6 @@ internal sealed partial class Launcher
     private readonly string preferencesFile;
     private bool busy;
     private bool firstSetupCompleted;
-    private bool dark = true;
     private bool autoStash = true;
     private bool clearBefore;
     private bool warnBeforeClosingDiscord = true;
@@ -79,13 +78,6 @@ internal sealed partial class Launcher
         View<Button>("Settings").Click += (s, e) => Navigate("Settings");
         View<Button>("Minimize").Click += (s, e) => SystemCommands.MinimizeWindow(window);
         View<Button>("Close").Click += (s, e) => window.Close();
-        View<CheckBox>("ThemeButton").IsChecked = dark;
-        View<CheckBox>("ThemeButton").Click += (s, e) =>
-        {
-            dark = View<CheckBox>("ThemeButton").IsChecked == true;
-            TransitionTheme();
-            SavePreferences();
-        };
         View<CheckBox>("AutoStash").IsChecked = autoStash;
         View<CheckBox>("ClearBefore").IsChecked = clearBefore;
         View<CheckBox>("AutoStash").Click += (s, e) => ChangeAutoStash();
@@ -191,7 +183,7 @@ internal sealed partial class Launcher
         window.FlowDirection = language == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         window.Language = XmlLanguage.GetLanguage(language == "ar" ? "ar-MA" : language);
         foreach (string name in new[] { "TargetTitle", "Maintenance", "InstallText", "SelfText", "PullText",
-            "PreferencesTitle", "ThemeTitle", "LanguageTitle", "ConsoleTitle", "ConsoleHint", "PluginTitle",
+            "PreferencesTitle", "LanguageTitle", "ConsoleTitle", "ConsoleHint", "PluginTitle",
             "PluginHint", "FolderTitle", "StashTitle", "StashInfo", "ClearTitle", "ClearInfo", "DiscordCloseTitle", "DiscordCloseInfo", "AccentTitle" })
             View<TextBlock>(name).Text = T(name);
 
@@ -210,7 +202,6 @@ internal sealed partial class Launcher
         AutomationProperties.SetName(View<CheckBox>("ClearBefore"), T("ClearTitle"));
         AutomationProperties.SetName(View<CheckBox>("WarnBeforeClosingDiscord"), T("DiscordCloseTitle"));
         AutomationProperties.SetHelpText(View<CheckBox>("WarnBeforeClosingDiscord"), T("DiscordCloseInfo"));
-        UpdateThemeLabel();
         TranslateAccentPicker();
         TranslateOperations();
         TranslateAppUpdates();
@@ -393,7 +384,6 @@ internal sealed partial class Launcher
         {
             if (!File.Exists(preferencesFile)) return;
             var values = File.ReadAllLines(preferencesFile);
-            if (values.Length > 0) dark = values[0] != "light";
             if (values.Length > 1 && Words.IsLanguage(values[1])) language = values[1];
             if (values.Length > 2 && !String.IsNullOrWhiteSpace(values[2]))
             {
@@ -425,13 +415,7 @@ internal sealed partial class Launcher
     private void WritePreferences()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(preferencesFile));
-        WriteAtomic(preferencesFile, new[] { dark ? "dark" : "light", language, repo, autoStash ? "1" : "0",
+        WriteAtomic(preferencesFile, new[] { "dark", language, repo, autoStash ? "1" : "0",
             clearBefore ? "1" : "0", useSilverAccent ? "silver" : AccentHex(customAccent), legacyCodePage.ToString(), firstSetupCompleted ? "1" : "0", warnBeforeClosingDiscord ? "1" : "0" });
-    }
-
-    private void UpdateThemeLabel()
-    {
-        View<TextBlock>("ThemeText").Text = T(dark ? "Dark" : "Light");
-        AutomationProperties.SetName(View<CheckBox>("ThemeButton"), T(dark ? "EnableLight" : "EnableDark"));
     }
 }

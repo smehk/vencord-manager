@@ -168,58 +168,6 @@
     </Setter.Value>
    </Setter>
   </Style>
-  <!-- Day/night landscape inspired by Galahhad's strong-squid-82. -->
-  <Style x:Key="ThemeSwitch" TargetType="CheckBox">
-   <Setter Property="Width" Value="70"/><Setter Property="Height" Value="30"/>
-   <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardCue}"/>
-   <Setter Property="Template">
-    <Setter.Value>
-     <ControlTemplate TargetType="CheckBox">
-      <Grid Background="Transparent" FlowDirection="LeftToRight" UseLayoutRounding="False" SnapsToDevicePixels="False">
-       <Grid x:Name="ThemeScene">
-       <Grid.Clip><RectangleGeometry Rect="1,1,68,28" RadiusX="14" RadiusY="14"/></Grid.Clip>
-       <Border Background="#438BB8" CornerRadius="15"/>
-       <Border x:Name="NightSky" Background="#20283D" CornerRadius="15" Opacity="0"/>
-       <Border x:Name="ThemeFeedback" Background="White" Opacity="0" IsHitTestVisible="False"/>
-       <Canvas x:Name="CloudBank" IsHitTestVisible="False">
-        <Path Fill="#9ECADB" Data="M16,30 V27 Q22,23 29,26 Q32,20 40,23 Q44,15 51,21 Q56,14 62,17 Q64,9 70,10 V30 Z"/>
-        <Path Fill="#F1F9FC" Data="M22,30 Q30,25 35,28 Q42,23 47,26 Q51,20 56,23 Q62,16 70,18 V30 Z"/>
-       </Canvas>
-       <Canvas x:Name="StarField" IsHitTestVisible="False" Opacity="0">
-        <Path Fill="#EEF2FF" Data="M9,8 L10,11 L13,12 L10,13 L9,16 L8,13 L5,12 L8,11 Z M28,5 L29,7 L31,8 L29,9 L28,11 L27,9 L25,8 L27,7 Z M39,17 L40,19 L42,20 L40,21 L39,23 L38,21 L36,20 L38,19 Z"/>
-        <Ellipse Width="2" Height="2" Fill="#EEF2FF" Canvas.Left="18" Canvas.Top="22"/>
-        <Ellipse Width="1.5" Height="1.5" Fill="#EEF2FF" Canvas.Left="45" Canvas.Top="7"/>
-       </Canvas>
-       <Canvas IsHitTestVisible="False">
-        <Canvas x:Name="ThemeOrb" Width="30" Height="30" Canvas.Left="1">
-         <Ellipse Width="42" Height="42" Canvas.Left="-6" Canvas.Top="-6" Fill="#17FFFFFF"/>
-         <Ellipse Width="32" Height="32" Canvas.Left="-1" Canvas.Top="-1" Fill="#16FFFFFF"/>
-         <Ellipse Width="22" Height="22" Canvas.Left="4" Canvas.Top="4" Fill="#ECCA2F" Stroke="#99FFE78A" StrokeThickness="1"/>
-         <Canvas x:Name="MoonSurface" Opacity="0">
-          <Ellipse Width="22" Height="22" Canvas.Left="4" Canvas.Top="4" Fill="#C4C9D1" Stroke="#A1EDF0F6" StrokeThickness="1"/>
-          <Ellipse Width="6" Height="6" Canvas.Left="8" Canvas.Top="12" Fill="#969FAF"/>
-          <Ellipse Width="4" Height="4" Canvas.Left="17" Canvas.Top="7" Fill="#A0A9B8"/>
-          <Ellipse Width="4" Height="4" Canvas.Left="17" Canvas.Top="18" Fill="#969FAF"/>
-         </Canvas>
-        </Canvas>
-       </Canvas>
-       </Grid>
-      </Grid>
-      <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThemeFeedback" Property="Opacity" Value=".1"/></Trigger>
-       <Trigger Property="IsKeyboardFocused" Value="True">
-        <Setter TargetName="ThemeFeedback" Property="Background" Value="{DynamicResource AccentInk}"/>
-        <Setter TargetName="ThemeFeedback" Property="Opacity" Value=".18"/>
-       </Trigger>
-       <Trigger Property="IsPressed" Value="True">
-        <Setter TargetName="ThemeFeedback" Property="Background" Value="Black"/>
-        <Setter TargetName="ThemeFeedback" Property="Opacity" Value=".16"/>
-       </Trigger>
-      </ControlTemplate.Triggers>
-     </ControlTemplate>
-    </Setter.Value>
-   </Setter>
-  </Style>
   <Style TargetType="ListBox">
    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
    <Setter Property="Padding" Value="0"/>
@@ -556,12 +504,6 @@
           <TextBlock x:Name="DiscordCloseTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock x:Name="DiscordCloseInfo" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
          </StackPanel>
-        </DockPanel>
-       </Border>
-       <Border Style="{StaticResource Card}">
-        <DockPanel>
-         <CheckBox x:Name="ThemeButton" Style="{StaticResource ThemeSwitch}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
-         <StackPanel><TextBlock x:Name="ThemeTitle" FontWeight="SemiBold"/><TextBlock x:Name="ThemeText" Style="{StaticResource MutedText}" Margin="0,4,0,0"/></StackPanel>
         </DockPanel>
        </Border>
        <Border Style="{StaticResource Card}">

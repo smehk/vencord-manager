@@ -27,53 +27,37 @@ internal sealed partial class Launcher
     private void PaintTheme()
     {
         ApplyPalette(ThemePalette(), false);
-        UpdateThemeLabel();
-        UpdateAccentPreview();
-    }
-
-    private void TransitionTheme()
-    {
-        UpdateThemeLabel();
-        ApplyPalette(ThemePalette(), true);
         UpdateAccentPreview();
     }
 
     private Dictionary<string, Color> ThemePalette()
     {
         var roles = "Base Rail Side Console Control Line Text Muted Focus Error Good Warning Selection CommandFrame CommandInset CommandWellEdge ToggleOff DevInk".Split(' ');
-        var colors = (dark
-            ? "#101013 #0D0D10 #131316 #0B0B0E #1C1C21 #2E2E33 #F1F1F3 #A8A8B1 #ECECF0 #FF919C #83E1AC #F7C16A #515369 #222227 #111115 #33333C #313033 #F4F4F5"
-            : "#F1F1F4 #E4E5E7 #E9E9EE #FBFBFD #F7F7FA #D2D2DA #202025 #575762 #292930 #A1263D #226B48 #795005 #A3A5C2 #F2F2F7 #E9E9F0 #CCCCD6 #CBCAD4 #09090B").Split(' ');
+        var colors = "#101013 #0D0D10 #131316 #0B0B0E #1C1C21 #2E2E33 #F1F1F3 #A8A8B1 #ECECF0 #FF919C #83E1AC #F7C16A #515369 #222227 #111115 #33333C #313033 #F4F4F5".Split(' ');
         var palette = new Dictionary<string, Color>();
         for (int i = 0; i < roles.Length; i++) palette.Add(roles[i], ParseColor(colors[i]));
-        palette.Add("SilverAccent", ParseColor(dark ? "#E4E4E7" : "#3F3F46"));
+        palette.Add("SilverAccent", ParseColor("#E4E4E7"));
         palette.Add("DangerControl", Mix(palette["Control"], palette["Error"], .12));
-        palette.Add("OutlineRest", ParseColor(dark ? "#1AFFFFFF" : "#26232630"));
-        palette.Add("CommandText", dark ? Colors.White : ParseColor("#17171B"));
+        palette.Add("OutlineRest", ParseColor("#1AFFFFFF"));
+        palette.Add("CommandText", Colors.White);
         foreach (var role in AccentPalette(palette["Control"])) palette.Add(role.Key, role.Value);
         return palette;
     }
 
     private void PaintAccent()
     {
-        if (changingTheme)
-        {
-            TransitionTheme();
-            return;
-        }
         ApplyPalette(AccentPalette(BrushColor("Control")), false);
     }
 
     private Dictionary<string, Color> AccentPalette(Color backdrop)
     {
         Color color = CurrentAccent();
-        Color nearBlack = ParseColor("#101015");
         Color black = ParseColor("#09090B");
         Color text = Contrast(color, black) >= Contrast(color, Colors.White) ? black : Colors.White;
         Color primary = Contrast(color, text) < 4.5
             ? Mix(color, text == Colors.White ? Colors.Black : Colors.White, .03) : color;
         Color ink = color;
-        Color endpoint = dark ? Colors.White : nearBlack;
+        Color endpoint = Colors.White;
         for (int i = 0; i < 8 && Contrast(ink, backdrop) < 4.5; i++) ink = Mix(ink, endpoint, .20);
         return new Dictionary<string, Color>
         {
@@ -158,7 +142,7 @@ internal sealed partial class Launcher
 
     private void ObserveControl(Control control)
     {
-        if (control.Name == "ThemeButton" || (bool)control.GetValue(ObservedProperty)) return;
+        if ((bool)control.GetValue(ObservedProperty)) return;
         control.SetValue(ObservedProperty, true);
         var check = control as CheckBox;
         var item = control as ListBoxItem;
@@ -186,18 +170,17 @@ internal sealed partial class Launcher
             Color tint = BrushColor("Accent");
             Color surface = BrushColor(control.Name == "Uninject" ? "DangerControl" :
                 check != null || folder || control.Name == "CheckTools" ? "ToggleOff" : "Control");
-            Color fill = main ? tint : on ? Mix(BrushColor("Base"), BrushColor("AccentInk"), dark ? .55 : .66) : selected || activeRail ? Mix(surface, tint, .23) : surface;
+            Color fill = main ? tint : on ? Mix(BrushColor("Base"), BrushColor("AccentInk"), .55) : selected || activeRail ? Mix(surface, tint, .23) : surface;
             bool hovered = control.IsMouseOver && control.IsEnabled;
             bool active = on || selected || activeRail || activeSilver;
             if (!main && !on && active)
-                fill = Mix(surface, tint, dark ? .28 : .48);
-            if (activeSilver && !dark) fill = Mix(fill, Colors.Black, .10);
+                fill = Mix(surface, tint, .28);
 
             bool down = pressed && control.IsEnabled;
             if (down || hovered)
             {
                 Color endpoint = down ? Colors.Black : Colors.White;
-                double strength = down ? .17 : dark || main || active ? .10 : .62;
+                double strength = down ? .17 : .10;
                 Color candidate = Mix(fill, endpoint, strength);
                 if (main)
                 {
@@ -222,7 +205,7 @@ internal sealed partial class Launcher
             var slide = thumb == null ? null : (TranslateTransform)thumb.RenderTransform;
             var knobBrush = thumb == null ? null : (SolidColorBrush)thumb.Fill;
             Color knobStart = knobBrush == null ? Colors.Transparent : knobBrush.Color;
-            Color knobEnd = on ? (dark ? tint : BrushColor("Control")) : BrushColor("Muted");
+            Color knobEnd = on ? tint : BrushColor("Muted");
             double startX = slide == null ? 0 : slide.X;
             double endX = on ? 20 : 0;
             motion.Play(control, animate && !newFace ? (check != null ? 200 : 140) : 0, progress =>
