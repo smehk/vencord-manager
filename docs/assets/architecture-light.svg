@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-labelledby="title desc">
+  <title id="title">Architecture de Vencord Manager</title>
+  <desc id="desc">Vencord Manager (C#, WPF) orchestre tout. Étape 1 : il installe Git, Node.js et pnpm. Étape 2 : il clone Vencord depuis GitHub dans le dossier Documents\Vencord. Étape 3 : pnpm install et pnpm build produisent dist\patcher.js. Étape 4 : l'installateur officiel VencordInstallerCli branche ce fichier sur Discord. Les étapes 1 et 2 ont lieu au premier lancement, les étapes 3 et 4 à chaque clic sur Appliquer.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5F5F68"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="640" rx="20" fill="#F4F4F5"/>
+
+  <g font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif">
+
+    <!-- Colonne A : l'application -->
+    <g id="manager">
+      <rect x="48" y="48" width="320" height="512" rx="16" fill="#FFFFFF"/>
+      <rect x="48" y="48" width="320" height="512" rx="16" fill="none" stroke="#101013" stroke-opacity=".10"/>
+      <text x="72" y="92" font-size="24" font-weight="600" fill="#101013">Vencord Manager</text>
+      <text x="72" y="122" font-family="'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace" font-size="18" fill="#5F5F68">C# · WPF · .NET 4</text>
+
+      <g id="modules">
+        <rect x="72" y="148" width="272" height="60" rx="10" fill="#F4F4F5"/>
+        <text x="88" y="174" font-size="20" fill="#101013">Interface</text>
+        <text x="88" y="198" font-size="18" fill="#5F5F68">Launcher.xaml</text>
+
+        <rect x="72" y="220" width="272" height="60" rx="10" fill="#F4F4F5"/>
+        <text x="88" y="246" font-size="20" fill="#101013">Workflows</text>
+        <text x="88" y="270" font-size="18" fill="#5F5F68">un seul à la fois (verrou)</text>
+
+        <rect x="72" y="292" width="272" height="60" rx="10" fill="#F4F4F5"/>
+        <text x="88" y="318" font-size="20" fill="#101013">Plugins</text>
+        <text x="88" y="342" font-size="18" fill="#5F5F68">glisser-déposer, import</text>
+
+        <rect x="72" y="364" width="272" height="60" rx="10" fill="#F4F4F5"/>
+        <text x="88" y="390" font-size="20" fill="#101013">Mises à jour</text>
+        <text x="88" y="414" font-size="18" fill="#5F5F68">releases GitHub, sha256</text>
+
+        <rect x="72" y="436" width="272" height="60" rx="10" fill="#F4F4F5"/>
+        <text x="88" y="462" font-size="20" fill="#101013">Effets</text>
+        <text x="88" y="486" font-size="18" fill="#5F5F68">React dans WebView2</text>
+      </g>
+    </g>
+
+    <!-- Colonne B : sur ton PC -->
+    <g id="local">
+      <rect x="456" y="88" width="320" height="92" rx="16" fill="#FFFFFF" stroke="#101013" stroke-opacity=".10"/>
+      <text x="480" y="126" font-size="22" font-weight="600" fill="#101013">Git · Node.js · pnpm</text>
+      <text x="480" y="156" font-size="18" fill="#5F5F68">installés s'ils manquent</text>
+
+      <rect x="456" y="244" width="320" height="128" rx="16" fill="#FFFFFF" stroke="#101013" stroke-opacity=".10"/>
+      <text x="480" y="282" font-size="22" font-weight="600" fill="#101013">Dossier Vencord</text>
+      <g font-family="'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace" font-size="18" fill="#5F5F68">
+        <text x="480" y="312">Documents\Vencord</text>
+        <text x="480" y="338">src\userplugins</text>
+        <text x="480" y="362">dist\patcher.js</text>
+      </g>
+
+      <rect x="456" y="436" width="320" height="92" rx="16" fill="#FFFFFF" stroke="#101013" stroke-opacity=".10"/>
+      <text x="480" y="474" font-size="22" font-weight="600" fill="#101013">VencordInstallerCli</text>
+      <text x="480" y="504" font-size="18" fill="#5F5F68">installateur officiel de Vencord</text>
+    </g>
+
+    <!-- Colonne C : en ligne et Discord -->
+    <g id="remote">
+      <rect x="864" y="88" width="288" height="92" rx="16" fill="#FFFFFF" stroke="#101013" stroke-opacity=".10"/>
+      <text x="888" y="126" font-size="22" font-weight="600" fill="#101013">GitHub</text>
+      <text x="888" y="156" font-family="'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace" font-size="18" fill="#5F5F68">Vendicated/Vencord</text>
+
+      <rect x="864" y="420" width="288" height="124" rx="16" fill="#FFFFFF" stroke="#101013" stroke-opacity=".10"/>
+      <text x="888" y="458" font-size="22" font-weight="600" fill="#101013">Discord</text>
+      <text x="888" y="488" font-size="18" fill="#5F5F68">Stable · PTB · Canary · Dev</text>
+      <circle cx="894" cy="516" r="5" fill="#226B48"/>
+      <text x="908" y="522" font-size="18" fill="#226B48">Appliqué</text>
+    </g>
+
+    <!-- Flux -->
+    <g fill="none" stroke="#5F5F68" stroke-width="1.5">
+      <path d="M344 250 H404 V134 H450" marker-end="url(#arrow)"/>
+      <path d="M864 134 H820 V290 H782" marker-end="url(#arrow)"/>
+      <path d="M616 180 V238" marker-end="url(#arrow)"/>
+      <path d="M616 372 V430" marker-end="url(#arrow)"/>
+      <path d="M776 482 H858" marker-end="url(#arrow)"/>
+      <path d="M344 322 H450" marker-end="url(#arrow)" stroke-dasharray="4 5"/>
+    </g>
+
+    <!-- Numéros d'étape -->
+    <g font-size="18" font-weight="600" text-anchor="middle">
+      <circle cx="404" cy="192" r="16" fill="#F4F4F5" stroke="#101013"/>
+      <text x="404" y="198" fill="#101013">1</text>
+      <circle cx="820" cy="212" r="16" fill="#F4F4F5" stroke="#101013"/>
+      <text x="820" y="218" fill="#101013">2</text>
+      <circle cx="616" cy="209" r="16" fill="#F4F4F5" stroke="#101013"/>
+      <text x="616" y="215" fill="#101013">3</text>
+      <circle cx="817" cy="482" r="16" fill="#F4F4F5" stroke="#101013"/>
+      <text x="817" y="488" fill="#101013">4</text>
+    </g>
+    <g font-size="18" fill="#5F5F68">
+      <text x="640" y="215">pnpm build</text>
+      <text x="640" y="407">patcher.js</text>
+    </g>
+
+    <!-- Légende -->
+    <g font-size="18" fill="#5F5F68">
+      <text x="456" y="584">1 et 2 au premier lancement · 3 et 4 à chaque « Appliquer »</text>
+      <text x="456" y="612">Pointillés : les plugins importés vont dans src\userplugins</text>
+    </g>
+  </g>
+</svg>
