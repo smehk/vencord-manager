@@ -1,2 +1,4 @@
 # cmd.exe lit mal les étiquettes (goto) d'un fichier en LF : toujours CRLF à l'extraction.
 *.cmd text eol=crlf
+# Sortie d'esbuild, embarquée dans l'exe : gardée octet pour octet, sans conversion de fin de ligne.
+launcher/Effects/scene.html -text
