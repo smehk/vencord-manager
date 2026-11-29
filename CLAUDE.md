@@ -116,6 +116,12 @@ Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de 
 - **WebGPU** : la scène est servie à `https://vcm.effects/scene.html` (requête interceptée en mémoire par `WebResourceRequested`, jamais envoyée sur le réseau). Avec `NavigateToString`, la page `data:` n'est pas un contexte sécurisé, donc `navigator.gpu` n'existe pas et Shape Waves échouait sur toutes les machines.
 - Le slider de taille du titre est rempli avec `Accent`. L'icône du champ de commande utilise `Text` (blanc).
 
+### Installateur et publication (29/11/2026)
+- `installer/VencordManager.iss` (Inno Setup 6.1+, UTF-8 avec BOM) : installation **par utilisateur** dans `%LOCALAPPDATA%\Programs\Vencord Manager` (`PrivilegesRequired=lowest`), pour que la mise à jour automatique puisse remplacer l'exe sans droits administrateur. Il crée les raccourcis et le désinstalleur, et installe WebView2 (bootstrapper Microsoft) seulement s'il manque. **Ne jamais changer `AppId`.**
+- `Préparer une mise à jour.cmd` compile l'exe dans `work/vencord-manager-downloads/`, puis y copie `installer/VencordManager.iss` et `launcher/Launcher.ico` (sous le nom `installer/VencordManager.ico`) via node.
+- Le workflow `publish.yml` (dépôt de téléchargement) compile l'installateur avec ISCC (via choco s'il est absent), puis publie `VencordManager.exe` **et** `VencordManagerSetup.exe`. Le fichier `VencordManager.exe` doit rester dans chaque release, avec ce nom exact : les versions installées (dès la 1.0.0) le cherchent pour se mettre à jour.
+- PowerShell (5 et 7) : pas d'apostrophe typographique (’) dans une chaîne entre apostrophes droites, ni dans les `.ps1` ni dans le workflow.
+
 ### Compiler et piéger les erreurs
 - `Compiler Vencord Manager.cmd` (à la racine) lance les tests puis recompile `VencordManager.exe` à la racine, puis l'ouvre. Le Manager doit être fermé. `work\build-only.cmd` compile sans tester.
 - **PowerShell 5 : jamais d'apostrophe typographique (’) dans une chaîne entre apostrophes droites** dans les `.ps1`. Il la prend pour la fin de la chaîne et tout le script devient illisible.
@@ -134,7 +140,8 @@ Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de 
 
 ## Historique Git
 
-- `vc/` (local, sans remote) : 4 commits, de « Prepare Vencord Manager v1.0.0 » à « Point app updates to executable-only releases ». Plusieurs fichiers (`Launcher.cs`, `PluginImport.cs`, `Build.ps1`, `Effects/`) ont été modifiés après le dernier commit : du travail est en cours et pas encore commité.
+- `vc/` (local, sans remote au 29/11/2026) : 11 commits, de « Prepare Vencord Manager v1.0.0 » à « Test des effets : suivre la vue WebView2 recréée ». Le dépôt est prêt à devenir open source (GPL-3.0, `LICENSE` + `THIRD_PARTY_NOTICES.md`). Audit de tout l'historique : aucun secret, jamais de `work/` ni de `vencord-userplugins/` commité. Seul point : les 7 derniers commits ont une adresse e-mail personnelle comme auteur ; la remplacer par l'adresse `noreply` de GitHub avant le premier push public.
+- Open source : le code du Manager est en GPL-3.0. Les composants React Bits de `launcher/Effects/` restent sous MIT + Commons Clause (on ne les vend pas et on ne les redistribue pas seuls), GSAP sous sa licence « Standard no-charge », les DLL WebView2 sous la licence Microsoft de `sdk/LICENSE.txt`. Tout nouvel effet ou nouvelle dépendance doit être ajouté à `THIRD_PARTY_NOTICES.md`.
 - `vencord-userplugins` : « Publier les sept plugins Vencord », puis « Ajouter StreamPopout et StreamZoom et harmoniser les noms ».
 
 ## Règles de travail
