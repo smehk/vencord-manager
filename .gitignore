@@ -4,3 +4,5 @@
 /bin/
 /obj/
 /.vs/
+/launcher/Effects/node_modules/
+/vencord-userplugins/
