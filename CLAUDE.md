@@ -1,0 +1,147 @@
+# CLAUDE.md — Projet VC
+
+Projet de personnalisation de Discord via **Vencord** : plugins utilisateurs maison et **Vencord Manager**, une application Windows qui compile Vencord depuis les sources et l'applique à Discord. Le projet a d'abord été développé avec OpenAI Codex. On le reprend ici tel quel : pas de réécriture.
+
+Langue du projet : **français** (README, messages de commit, libellés des réglages, interface).
+
+## Structure du dossier
+
+```
+vc/                          Dépôt Git local (sans remote), auteur smehk
+├── launcher/                Code source de Vencord Manager (C# / WPF, .NET Framework 4.x)
+│   ├── Launcher.cs          Fenêtre, préférences, état global (classe partielle Launcher)
+│   ├── Launcher.xaml        Interface (embarquée comme ressource)
+│   ├── Operations.cs        Outils git/node/pnpm, build, install, inject/uninject, stash
+│   ├── FirstSetup.cs        Premier lancement : clone https://github.com/Vendicated/Vencord.git
+│   ├── Workspace.cs         Choix du checkout, détection des éditions Discord, scan des userplugins
+│   ├── PluginImport.cs      Import d'un plugin dans src/userplugins (staging, archivage .vencord-disabled-*)
+│   ├── DiscordOperations.cs Patch/dépatch via VencordInstallerCli.exe
+│   ├── GitOperations.cs     Mise à jour du checkout, restauration
+│   ├── AppUpdates.cs        Auto-mise à jour depuis les releases GitHub smehk/vencord-manager-downloads
+│   ├── Words.cs             Traductions (fr par défaut, plusieurs langues dont ar)
+│   ├── Appearance.cs, AccentPicker.cs, Console*.cs, ActionIcons.cs, InteractiveWordmark.cs, UiverseControls.cs
+│   ├── AssemblyInfo.cs      Numéro de version (à incrémenter avant chaque publication)
+│   ├── Build.ps1            Compilation avec csc.exe du framework Windows (pas de .csproj)
+│   └── Effects/             Effets visuels React (react-bits, gsap, ogl) bundlés par esbuild
+│                            en un seul scene.html, affichés via WebView2 (sdk/ = DLL WebView2)
+├── tests/                   Tests de fumée : faux client Discord (DiscordFixture.cs) + SmokeTests.cs
+│   └── Run.ps1              Compile l'exe puis lance 4 scénarios
+├── vencord-userplugins/     Dépôt Git séparé → https://github.com/smehk/vencord-userplugins (GPL-3.0)
+├── work/                    Brouillons, ignoré par Git (/work/ dans .gitignore)
+│   ├── vencord-manager-downloads/  Dépôt Git → smehk/vencord-manager-downloads (releases de l'exe)
+│   ├── notify/, lastOnline/, autoWatch/  Anciennes versions de travail (avec original.tsx)
+│   ├── sevenBess/           Plugin « 7bess » (auteur 0fau) : en cours, pas encore publié
+│   ├── test-*.cjs           Scripts de test Node pour certains plugins
+│   └── *.exe                Anciennes compilations intermédiaires du Manager
+├── VencordManager.exe       Build courant (ignoré par Git)
+├── Tester Vencord Manager.cmd   → tests/Run.ps1
+└── Préparer une mise à jour.cmd → Build.ps1 vers work/vencord-manager-downloads/
+```
+
+**Le checkout Vencord n'est pas dans ce dossier.** Par défaut, le Manager l'utilise dans `Documents\Vencord` (modifiable dans l'interface). Les préférences sont dans `%LOCALAPPDATA%\VencordLauncher\preferences.txt`. Les plugins s'installent dans `<Vencord>/src/userplugins/<Plugin>/index.ts(x)`.
+
+## Plugins utilisateurs (vencord-userplugins)
+
+| Dossier | Nom Vencord | Rôle |
+| --- | --- | --- |
+| AutoWatch | AutoWatch | Ouvre les streams des personnes choisies dans le salon vocal |
+| FollowUser | FollowUser | Suit une personne de salon vocal en salon vocal |
+| InRole | InRole | Liste les membres d'un rôle (attribution d'origine à nin0dev à conserver) |
+| JoinSound | JoinSound | Son Voicemeeter à l'arrivée en vocal (fichier `native.ts`, Windows uniquement) |
+| LastOnline | LastOnline | Dernière présence observée (historique local) |
+| Lookup | UserLookup | Fiche d'activité via BrixHub (`native.ts`). `KLIPY_APP_KEY` est optionnelle : ne jamais la committer |
+| NotifyUserChanges | NotifyUserChanges | Notifications de changements (présence, profil, vocal…), composants animés |
+| StreamPopout | StreamPopout | Stream dans une fenêtre séparée |
+| StreamZoom | StreamZoom | Zoom étendu sur le lecteur de stream |
+
+Le README du dépôt parle encore de « Neuf plugins » mais le premier commit en mentionnait sept. Il faut tenir le tableau à jour à chaque ajout de plugin.
+
+## Plugin edoStereo (portage BetterDiscord → Vencord)
+
+**Introuvable dans `vc/` au 29/11/2026.** Il est peut-être dans le checkout Vencord (`Documents\Vencord\src\userplugins`), ou il reste à écrire. Vérifier avant de le recréer.
+
+Spécification :
+- Stéréo dans les salons vocaux, nombre de canaux audio, bitrate, Spotify Pause Blocker, réglages dans Vencord.
+- TS/TSX, `definePlugin` + `definePluginSettings`, `start()`/`stop()`.
+- Trouver dynamiquement le module vocal (méthode `updateVideoQuality`), patcher ses méthodes, et garder chaque restauration dans un tableau `unpatchers` vidé dans `stop()`.
+- Points fragiles : modules internes de Discord, détection du module vocal, restauration complète à la désactivation.
+- De préférence, utiliser les `patches` Vencord (find/replace) quand c'est faisable. Sinon, garder le monkey-patch à l'exécution, mais avec une garde si le module est introuvable (log + toast, pas de crash).
+
+## Conventions des plugins
+
+- En-tête de licence Vencord GPL-3.0-or-later en haut de chaque fichier.
+- Imports via les alias `@api/*`, `@utils/*`, `@webpack`, `@webpack/common`, `@components/*`, `@vencord/discord-types`.
+- Les finders webpack sont lazy (`findComponentByCodeLazy`, `findByPropsLazy`…). Les libellés des réglages sont en français.
+- Le code natif (Node/Electron) va dans `native.ts`. Il ne fonctionne qu'avec Discord Desktop.
+- `stop()` doit tout défaire : listeners, intervalles, patches, éléments DOM.
+- Tester : copier dans `src/userplugins`, puis `pnpm build`, redémarrer Discord, activer dans Paramètres → Vencord → Plugins.
+
+## Fonctionnement interne de Vencord Manager
+
+Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de `launcher/`. Un fichier correspond à un domaine. L'interface vient de `Launcher.xaml`, chargé par `XamlReader` depuis les ressources. Le code accède aux contrôles avec `View<T>("Nom")`. **Tout `x:Name` utilisé dans le code doit exister dans le XAML**, sinon l'application plante au démarrage.
+
+- **Démarrage** (`Launcher.cs`) : chargement des préférences, du XAML, puis des `Initialize*()` de chaque fichier, puis `Translate()`, `RefreshWorkspace()` et `Navigate("Home")`. Au premier rendu, si `firstSetupCompleted` vaut faux, `FirstSetup` lance `PrepareWorkspace` en 4 étapes : outils (winget installe Git.Git, OpenJS.NodeJS.LTS, puis `npm i -g pnpm@<version épinglée>`), clone de Vencord officiel ou mise à jour, `pnpm install`, puis `pnpm build`.
+- **Workflows** : toute action passe par `InWorkflow(run, requiresRepo)`. Il prend un verrou exclusif sur `%LOCALAPPDATA%\VencordLauncher\operation.lock` (plusieurs fenêtres possibles), gère `busy`, l'état, l'annulation (`operation` CancellationToken) et les erreurs (`ReportNotice` + console). `InApplyWorkflow` (`ActionIcons.cs`) ajoute l'animation du bouton Appliquer.
+- **Exécution des commandes** (`Operations.cs` + `CommandProcess.cs`) : `Tool(name,args)` cherche l'exe ou le `.cmd` dans un PATH reconstruit, en **excluant le dossier du dépôt** (anti-détournement). Les `.cmd` passent par `cmd /c chcp 65001`. Sortie en UTF-8 avec repli sur l'encodage 1252 ou 850 (option « accents »). Les séquences ANSI deviennent des couleurs (`TerminalText`). Les processus sont rattachés à un Job Object, ce qui tue toute l'arborescence à l'annulation. La console accepte une saisie interactive (stdin). `pnpm inject` et `uninject` tapés à la main sont interceptés et redirigés vers le flux interne.
+- **Éditions Discord** (`Workspace.cs`) : Stable, PTB, Canary et Dev dans `%LOCALAPPDATA%\Discord*\app-*\resources`. L'édition est « patchée » si `_app.asar` existe. Le chemin du `patcher.js` utilisé est lu dans le `require("…")` du shim `app.asar`. Une édition est « Installée » si ce chemin correspond à `<repo>\dist\patcher.js`.
+- **Appliquer** (`DiscordOperations.cs`) : build (sauf avec « Appliquer le build existant »), puis téléchargement de `VencordInstallerCli.exe`, mis en cache 7 jours dans `%LOCALAPPDATA%\VencordLauncher\installer`. Discord est fermé (CloseMainWindow, puis Kill après 1,5 s, abandon à 5 s). Ensuite `--install --location <dossier>` est lancé avec `VENCORD_USER_DATA_DIR=<repo>` et `VENCORD_DEV_INSTALL=1`. Le résultat est vérifié en relisant le shim, puis Discord est relancé via `Update.exe --processStart`. Cette étape n'est pas annulable (`installerWriting`).
+- **Git** (`GitOperations.cs`) : avant la mise à jour, un `git stash push --include-untracked` est créé avec le libellé « Vencord Manager backup <guid> » (option `autoStash`). Viennent ensuite `fetch` + `merge --ff-only`, puis `stash apply --index`. Les stashes déjà restaurés sont listés dans `restored-git.txt`. « Tout mettre à jour » enchaîne pull, install, build et apply.
+- **Plugins** (`Workspace.cs`, `PluginImport.cs`, `UiverseControls.cs`) : scan de `src/userplugins` (dossier avec `index.ts(x)/js(x)` ou fichier unique) et lecture du `name:` dans `definePlugin({`. L'import se fait par glisser-déposer ou via un sélecteur. La copie passe par un dossier temporaire `.vcm-import-*`, refuse les écrasements et ignore `.git` et `node_modules`. Le préfixe `.vencord-disabled-` est reconnu, mais **aucune interface ne permet d'activer ou de désactiver un plugin** pour l'instant.
+- **Auto-mise à jour** (`AppUpdates.cs`) : au chargement, l'API GitHub `releases/latest` de `smehk/vencord-manager-downloads` est interrogée. L'asset doit venir de github.com et avoir un digest sha256. Le téléchargement est vérifié (taille, hash, ProductName, version). Le programme se copie ensuite en `vcm-update.exe` dans `%TEMP%\vcm-up-*` et se relance avec `--apply-release <pid> <cible> <version> <digest>`. L'exe est remplacé par `File.Replace` avec retour en arrière en cas d'échec.
+- **Apparence** : `Appearance.cs` (palettes sombre/claire, animations via `motion`), `AccentPicker.cs` (accent personnalisé ou argent), `ActionIcons.cs` (icônes vectorielles animées), `UiverseControls.cs` (switch jour/nuit, champ de commande).
+- **Effets** : `ConsoleBackdrop` est une grille qui héberge un `WebView2CompositionControl` chargé avec `scene.html` (React). Les échanges passent par `PostWebMessageAsJson` : `{effect,preset,color,dark}`, `{brightness}` et des événements pointeur. Effets 1 à 4 : fonds de console (NeonGlyphs, HoloMosaic, CrystalizedBall, MicroSlats). Effet 6 : titre animé (ParticleText, ASCII, Shuffle, Glitch). L'effet 5 (TechText) existe dans `scene.jsx` mais n'est proposé nulle part dans l'interface. `EffectFiles` extrait les DLL WebView2 embarquées dans `%LOCALAPPDATA%\VencordLauncher\effects-sdk\<sha256>`.
+- **Traductions** (`Words.cs`) : chaque clé a 4 entrées dans l'ordre **fr, en, tr, ar** (ar = darija, interface de droite à gauche). Une clé absente renvoie la clé elle-même. Certaines clés sont construites dynamiquement : `SettingsCategory1..3`, `ConsoleBackgroundPresets0..4`.
+- **Préférences** : `preferences.txt` est **positionnel, une valeur par ligne**. 0 thème, 1 langue, 2 dossier Vencord, 3 autoStash, 4 clearBefore, 5 accent, 6 page de code, 7 premier lancement terminé, 8 avertissement avant fermeture de Discord, 9 fond de console (`choix|couleur|preset×4|luminosité×4`), 10 couleur du titre, 11 titre personnalisé, 12 texte, 13 style, 14 taille. **Toute nouvelle préférence s'ajoute à la fin**, sans jamais décaler les lignes existantes. Écriture atomique avec `WriteAtomic`.
+
+### Correctifs v1.0.1 (29/11/2026)
+- Import de plugins : il prend désormais le verrou `operation.lock` via `AcquireOperationLock()`, partagé avec `InWorkflow`.
+- `RemoveStaleUpdateFolders()` (`AppUpdates.cs`) supprime au démarrage les dossiers `%TEMP%\vcm-up-<guid>` de plus de 10 minutes.
+- TechText est le 5ᵉ style de titre (`titleStyle` 0–4, `case 4` dans `Title` de `scene.jsx`). Le style `position:absolute; inset:0` est **indispensable**, sinon le canevas sort de la zone du titre. L'effet 5 (TechText « Vencord manager ») reste en place pour `EffectsTest`.
+- `tests/Run.ps1` lance `EffectsTest.cs` (fonds, puis `--titles`). WebView2 est requis. L'option `-SkipEffects` permet de l'ignorer.
+- Version passée à 1.0.1.0.
+
+### Ajouts du 29/11/2026 (React Bits, révision 8252a56)
+- **Elastic Slider** (`ElasticSlider.cs`) : portage WPF natif du composant React Bits, dont les ressorts, l'étirement `rubber()` et les règles de dessin sont repris du `.jsx`. Il habille un `Slider` WPF existant, donc `Value`, `ValueChanged`, le clavier et l'accessibilité restent standard. Utilisé par `TitleSize` (remplissage `Text`) et `SceneBrightness` (remplissage = couleur du motif via `Background`). C'est un choix délibéré : une WebView2 de plus coûterait un processus et environ 100 Mo par slider.
+- **Fonds** : Shape Waves (id 7, WebGPU via `vgpu`), CRT Warp (8), Plasma Wave (9). La position dans le menu ne correspond pas à l'id : `SceneEffects = {0,1,2,3,4,7,8,9}` dans `ConsoleBackground.cs`, car les ids 5 et 6 sont pris (ancien wordmark et titre). Les préférences de la ligne 9 reçoivent les fonds 5 à 7 **en fin de ligne**, ce qui garde la compatibilité avec les anciens fichiers.
+- **Titre** : Elastic Mesh = style 5 (`titleStyle` 0–5).
+- `scene.jsx` : `setPointerCapture`/`releasePointerCapture` ne lèvent plus d'erreur, car les événements de l'hôte sont synthétiques. Un `onError` envoie `effect-error`, et l'hôte affiche alors `EffectUnsupported`.
+- **Performances** (`ConsoleBackdrop.cs`) :
+  - `--renderer-process-limit=1 --disable-background-networking` : un seul processus de rendu pour toutes les vues d'effets, et aucun trafic réseau ;
+  - `MemoryUsageTargetLevel.Low` après 9 s sans interaction, puis `Normal` dès le pointeur ou un changement d'effet ;
+  - la vue se recrée seule (2 fois au plus) si son processus plante (`ProcessFailed`).
+- Champ du titre : style `Field` dans `Launcher.xaml` (texte d'aide = `Tag` = `TitlePlaceholder`). Les fausses lignes de code de l'aperçu ont été retirées.
+
+### Changements du 29/11/2026 (soir)
+- **Mode clair supprimé** : l'application est uniquement sombre. La ligne Apparence (interrupteur jour/nuit) et le style `ThemeSwitch` sont retirés, ainsi que les branches `dark ? … : …`. La ligne 0 de `preferences.txt` vaut toujours `dark`, pour la compatibilité. `SetEffect`/`SetTitle` ne prennent plus de paramètre `dark`, et `scene.jsx` est fixé en sombre.
+- **WebGPU** : la scène est servie à `https://vcm.effects/scene.html` (requête interceptée en mémoire par `WebResourceRequested`, jamais envoyée sur le réseau). Avec `NavigateToString`, la page `data:` n'est pas un contexte sécurisé, donc `navigator.gpu` n'existe pas et Shape Waves échouait sur toutes les machines.
+- Le slider de taille du titre est rempli avec `Accent`. L'icône du champ de commande utilise `Text` (blanc).
+
+### Compiler et piéger les erreurs
+- `Compiler Vencord Manager.cmd` (à la racine) lance les tests puis recompile `VencordManager.exe` à la racine, puis l'ouvre. Le Manager doit être fermé. `work\build-only.cmd` compile sans tester.
+- **PowerShell 5 : jamais d'apostrophe typographique (’) dans une chaîne entre apostrophes droites** dans les `.ps1`. Il la prend pour la fin de la chaîne et tout le script devient illisible.
+- Problème connu (29/11/2026) : `EffectsTest --titles` passe le style 0 (Particle), puis échoue au style 1 (ASCII Text) avec `ObjectDisposedException` sur WebView2. Les 5 fonds de console passent. Ça vient sûrement d'un plantage du processus WebView2 avec ASCIIText dans une fenêtre de 225×95. Pas encore analysé, et ce n'est pas lié à TechText.
+
+### Vérifier les effets sans Windows
+`scene.html` se régénère à l'identique sous Linux (`npm ci && node build.cjs`, vérifié bit à bit). On peut tester le rendu avec Chrome headless + Playwright : injecter un faux `window.chrome.webview` (addEventListener/postMessage) avant `<div id="root">`, puis envoyer `{effect,preset,text,size,color,dark}`.
+
+## Vencord Manager : build, tests, publication
+
+- Build : `launcher/Build.ps1 [-OutputPath …]`. Il utilise `csc.exe` de `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319`. **Tout nouveau fichier `.cs` de `launcher/` est compilé automatiquement.** Les ressources (XAML, PNG, scene.html, DLL WebView2) sont embarquées.
+- Effets : `cd launcher/Effects && npm install && npm run build` régénère `scene.html`. Ne pas modifier `scene.html` à la main.
+- Tests : `Tester Vencord Manager.cmd`. Les 4 scénarios doivent passer avant toute publication.
+- Publication : incrémenter les deux versions de `AssemblyInfo.cs`, lancer les tests, puis `Préparer une mise à jour.cmd`, puis pousser `work/vencord-manager-downloads`. Le workflow GitHub crée la release `vX.Y.Z` et refuse les versions déjà publiées ou inférieures.
+- Le Manager respecte la version de pnpm épinglée dans le `packageManager` du checkout. Il fait un stash Git (« Vencord Manager backup ») avant les opérations risquées.
+
+## Historique Git
+
+- `vc/` (local, sans remote) : 4 commits, de « Prepare Vencord Manager v1.0.0 » à « Point app updates to executable-only releases ». Plusieurs fichiers (`Launcher.cs`, `PluginImport.cs`, `Build.ps1`, `Effects/`) ont été modifiés après le dernier commit : du travail est en cours et pas encore commité.
+- `vencord-userplugins` : « Publier les sept plugins Vencord », puis « Ajouter StreamPopout et StreamZoom et harmoniser les noms ».
+
+## Règles de travail
+
+1. Ne pas réécrire le code existant sans nécessité. Faire des changements ciblés et minimaux.
+2. Ne supprimer aucune fonctionnalité sans justification explicite.
+3. Avant chaque modification, vérifier la compatibilité avec la version actuelle de Vencord et de Discord, et les effets sur les autres plugins et le Manager.
+4. Garder le français partout (UI, commits, README). Pour le Manager, ajouter les nouvelles chaînes dans `Words.cs` pour toutes les langues.
+5. Ne jamais committer de secrets (`KLIPY_APP_KEY`, tokens) ni d'exe dans `vc/`.
+6. Ne pas nettoyer `work/` sans demander : il contient des originaux de référence et un dépôt de publication.
