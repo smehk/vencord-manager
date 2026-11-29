@@ -5,7 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Threading.Tasks;
 
-internal enum IconKind { Terminal, FolderOpen, MonitorCheck, Connect, Delete, Copy, Discord, Play, FolderInput, SlidersHorizontal, ApplySpinner }
+internal enum IconKind { Terminal, FolderOpen, MonitorCheck, Connect, Delete, Copy, Discord, Play, FolderInput, SlidersHorizontal, ApplySpinner, Plus }
 
 internal sealed partial class Launcher
 {
@@ -20,6 +20,9 @@ internal sealed partial class Launcher
         SetButtonIcon("Copy", IconKind.Copy, 17);
         SetButtonIcon("Send", IconKind.Play, 18);
         SetButtonIcon("Browse", IconKind.FolderInput, 18);
+        var plus = CreateActionIcon(IconKind.Plus, 17, "Text");
+        View<ContentControl>("ImportPluginIcon").Content = plus;
+        WireActionIcon(View<Button>("ImportPlugin"), plus);
 
         applyMonitor = CreateActionIcon(IconKind.MonitorCheck, 18, "PrimaryText");
         applySpinner = CreateActionIcon(IconKind.ApplySpinner, 24, "PrimaryText");
@@ -74,7 +77,7 @@ internal sealed partial class Launcher
     private void WireActionIcon(FrameworkElement host, ActionIcon icon)
     {
         IconKind kind = icon.Kind;
-        bool held = kind == IconKind.Connect || kind == IconKind.Delete || kind == IconKind.Copy;
+        bool held = kind == IconKind.Connect || kind == IconKind.Delete || kind == IconKind.Copy || kind == IconKind.Plus;
         Action<bool> moveSliders = active =>
         {
             double from = icon.Amount, to = active ? 1 : 0;
@@ -170,7 +173,7 @@ internal sealed class ActionIcon : FrameworkElement
         SnapsToDevicePixels = false;
         RenderOptions.SetEdgeMode(this, EdgeMode.Unspecified);
         SetValue(InkProperty, ink);
-        amount = kind == IconKind.Connect || kind == IconKind.Copy || kind == IconKind.Delete || kind == IconKind.SlidersHorizontal ? 0 : 1;
+        amount = kind == IconKind.Connect || kind == IconKind.Copy || kind == IconKind.Delete || kind == IconKind.SlidersHorizontal || kind == IconKind.Plus ? 0 : 1;
     }
 
     public double Amount
@@ -194,6 +197,12 @@ internal sealed class ActionIcon : FrameworkElement
         double p = amount;
         switch (Kind)
         {
+            case IconKind.Plus:
+                dc.PushTransform(new RotateTransform(180 * p, 12, 12));
+                Line(dc, 5, 12, 19, 12);
+                Line(dc, 12, 5, 12, 19);
+                dc.Pop();
+                break;
             case IconKind.Terminal:
                 dc.DrawGeometry(null, pen, TerminalChevron);
                 dc.PushOpacity(p);
