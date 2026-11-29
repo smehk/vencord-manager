@@ -36,19 +36,64 @@ internal sealed partial class Launcher
         WireActionIcon(input, terminal);
     }
 
-    private Task InApplyWorkflow(Func<Task> work)
+    private readonly System.Diagnostics.Stopwatch chipClock = new System.Diagnostics.Stopwatch();
+    private sealed class ApplyFill : DoubleAnimationBase
     {
-        return InWorkflow(async () =>
+        internal static double Fraction(double seconds) { return seconds / (seconds + 4.0); }
+        protected override Freezable CreateInstanceCore() { return new ApplyFill(); }
+        protected override double GetCurrentValueCore(double origin, double destination, AnimationClock clock)
+        { return Fraction(clock.CurrentTime.GetValueOrDefault().TotalSeconds); }
+    }
+
+    private void PaintCallChip(string name, bool done)
+    {
+        foreach (ListBoxItem item in targets.Items)
+        {
+            if (item.Uid != name) continue;
+            item.ApplyTemplate();
+            var wash = item.Template.FindName("ChipWash", item) as Border;
+            if (wash == null) return;
+            var zoom = new ScaleTransform();
+            wash.RenderTransform = zoom;
+
+
+            zoom.ScaleX = done ? 1 : .9;
+            zoom.ScaleY = 1;
+            wash.Opacity = done ? .14 : .10;
+            wash.SetResourceReference(Border.BackgroundProperty, done ? "Good" : "Text");
+            if (!SystemParameters.ClientAreaAnimation) { if(done) wash.Opacity=0; return; }
+            if (!done) { chipClock.Restart(); zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new ApplyFill { Duration = Duration.Forever }); }
+            else
+            {
+                zoom.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(ApplyFill.Fraction(chipClock.Elapsed.TotalSeconds),1,TimeSpan.FromMilliseconds(200)));
+                zoom.BeginAnimation(ScaleTransform.ScaleYProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(400)) { BeginTime=TimeSpan.FromMilliseconds(200), DecelerationRatio=.8 });
+            }
+        }
+    }
+
+    private async Task InApplyWorkflow(Func<Task> work)
+    {
+        string edition = selectedEdition;
+        bool started = false;
+        await InWorkflow(async () =>
         {
             var host = View<ContentControl>("ApplyIcon");
             host.Content = applySpinner;
-            try { await work(); }
+            started = true;
+            try { PaintCallChip(edition,false); await work(); }
             finally
             {
                 motion.Cancel(applySpinner);
                 host.Content = applyMonitor;
             }
         });
+        if (!started) return;
+        if (statusKey == "Applied" || statusKey == "DoneWarning") PaintCallChip(edition,true);
+        else foreach (ListBoxItem item in targets.Items)
+        {
+            var wash = item.Template.FindName("ChipWash", item) as Border;
+            if (item.Uid == edition && wash != null) wash.Opacity = 0;
+        }
     }
 
     private void UpdateApplySpinner()

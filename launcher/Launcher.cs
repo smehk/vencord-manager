@@ -75,6 +75,13 @@ internal sealed partial class Launcher
         View<Button>("Home").Click += (s, e) => Navigate("Home");
         View<Button>("Plugins").Click += (s, e) => Navigate("Plugins");
         InitializePluginImport();
+        View<ListBox>("CategoryFilter").SelectionChanged += (s,e) =>
+        {
+            int selected = View<ListBox>("CategoryFilter").SelectedIndex;
+            for (int i=1; i<=3; i++)
+                View<StackPanel>("SettingsGroup"+i).Visibility = selected == i - 1 ? Visibility.Visible : Visibility.Collapsed;
+            View<ScrollViewer>("SettingsScroll").ScrollToTop();
+        };
         View<Button>("Settings").Click += (s, e) => Navigate("Settings");
         View<Button>("Minimize").Click += (s, e) => SystemCommands.MinimizeWindow(window);
         View<Button>("Close").Click += (s, e) => window.Close();
@@ -203,6 +210,12 @@ internal sealed partial class Launcher
         AutomationProperties.SetName(View<CheckBox>("WarnBeforeClosingDiscord"), T("DiscordCloseTitle"));
         AutomationProperties.SetHelpText(View<CheckBox>("WarnBeforeClosingDiscord"), T("DiscordCloseInfo"));
         TranslateAccentPicker();
+        for (int i=1; i<=3; i++)
+        {
+            string label = T("SettingsCategory"+i);
+            ((ListBoxItem)View<ListBox>("CategoryFilter").Items[i - 1]).Content = label;
+            View<TextBlock>("CategoryHeading"+i).Text = label;
+        }
         TranslateOperations();
         TranslateAppUpdates();
         UpdateControls();

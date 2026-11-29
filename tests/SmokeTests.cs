@@ -69,6 +69,13 @@ internal sealed class SmokeTests
             Require(window.IsLoaded && window.ActualWidth > 0 && window.Title == "Vencord Manager",
                 "La fenêtre WPF s’ouvre.");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
+            var list = (ListBox)window.FindName("Targets");
+            var row = (ListBoxItem)list.Items[0];
+            window.UpdateLayout();
+            row.ApplyTemplate();
+            Require(row.Template.FindName("ChipWash", row) != null, "Animation de la ligne Discord disponible.");
+            Call("PaintCallChip", row.Uid, false);
+            Call("PaintCallChip", row.Uid, true);
             TestTargetedRestart();
             TestCanceledConfirmation();
             TestFalseInstallerSuccess();
@@ -176,7 +183,7 @@ internal sealed class SmokeTests
     {
         Set("warnBeforeClosingDiscord", warn);
         var run = new Func<Task>(() => (Task)Call("ChangeInstallation", fixture.Edition, false, wasRunning, true));
-        var task = (Task)Call("InWorkflow", run, true);
+        var task = (Task)Call("InApplyWorkflow", run);
         var deadline = Stopwatch.StartNew();
         while (!task.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(12)) Pump(30);
         if (!task.IsCompleted) throw new TimeoutException("Le scénario Discord n’a pas terminé dans le délai prévu.");
