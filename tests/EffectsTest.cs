@@ -42,13 +42,23 @@ internal static class EffectsTest
                     }
                     if (!(bool)type.GetField("ready",flags).GetValue(surface))
                         throw new Exception("WebView startup: " + ((TextBlock)surface.Children[surface.Children.Count-1]).ToolTip);
-                    dynamic web = type.GetField("browser",flags).GetValue(surface);
+                    object view = type.GetField("browser",flags).GetValue(surface);
                     await Task.Delay(scene == 3 ? 4500 : 2900);
                     if (!titles && scene == 7 && (bool)type.GetField("failed",flags).GetValue(surface))
                     {
                         Console.WriteLine("Scene 7 : WebGPU indisponible sur ce PC, message affiché à la place.");
                         continue;
                     }
+                    // After a renderer crash, ConsoleBackdrop disposes the view and builds a new one: never script the disposed one.
+                    if (!ReferenceEquals(view, type.GetField("browser",flags).GetValue(surface)))
+                    {
+                        Console.WriteLine("Scene {0} : vue WebView2 recréée ({1}).", scene, type.GetProperty("LastProcessFailure",flags).GetValue(surface) ?? "cause inconnue");
+                        for (int i=0; i<150 && !(bool)type.GetField("ready",flags).GetValue(surface) && !(bool)type.GetField("failed",flags).GetValue(surface); i++) await Task.Delay(100);
+                        if (!(bool)type.GetField("ready",flags).GetValue(surface)) throw new Exception("WebView restart failed: " + scene);
+                        view = type.GetField("browser",flags).GetValue(surface);
+                        await Task.Delay(2900);
+                    }
+                    dynamic web = view;
                     string canvas = await web.ExecuteScriptAsync("document.querySelector('canvas')?.width || 0");
                     if (canvas == "0" && scene < 8) throw new Exception("Canvas missing: " + scene);
                     using (var stream = new MemoryStream())
