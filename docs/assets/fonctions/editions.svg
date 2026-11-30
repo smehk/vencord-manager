@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="236" viewBox="0 0 360 236" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+  <title id="title">Toutes les éditions</title>
+  <desc id="desc">Stable, PTB, Canary et Dev.</desc>
+  <rect width="360" height="236" rx="16" fill="#17181c"/>
+  <g transform="translate(180 0)"><rect x="-152" y="36" width="146" height="76" rx="12" fill="#2c2f37"/><circle cx="-126" cy="74" r="9" fill="#5865f2"/><text x="-106" y="81" font-size="21" font-weight="600" fill="#f4f4f5" text-anchor="start">Stable</text><rect x="6" y="36" width="146" height="76" rx="12" fill="#2c2f37"/><circle cx="32" cy="74" r="9" fill="#38bdf8"/><text x="52" y="81" font-size="21" font-weight="600" fill="#f4f4f5" text-anchor="start">PTB</text><rect x="-152" y="124" width="146" height="76" rx="12" fill="#2c2f37"/><circle cx="-126" cy="162" r="9" fill="#fee75c"/><text x="-106" y="169" font-size="21" font-weight="600" fill="#f4f4f5" text-anchor="start">Canary</text><rect x="6" y="124" width="146" height="76" rx="12" fill="#2c2f37"/><circle cx="32" cy="162" r="9" fill="#f4f4f5"/><text x="52" y="169" font-size="21" font-weight="600" fill="#f4f4f5" text-anchor="start">Dev</text></g>
+</svg>

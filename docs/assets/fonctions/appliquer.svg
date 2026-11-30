@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="236" viewBox="0 0 360 236" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+  <title id="title">Appliquer à Stable</title>
+  <desc id="desc">Le curseur clique sur le bouton Appliquer à Stable.</desc>
+  <rect width="360" height="236" rx="16" fill="#17181c"/>
+  <g transform="translate(180 0)"><rect x="-150" y="78" width="300" height="64" rx="32" fill="#f4f4f5"/><g transform="translate(-113 96) scale(1.17)" fill="none" stroke="#17181c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8M9 10l2 2 4-4"/></g><text x="-71" y="118" font-size="22" font-weight="600" fill="#17181c" text-anchor="start">Appliquer à Stable</text><path transform="translate(104 128) scale(1.9)" d="M0 0v20l5-4.6 3.2 7.4 3.8-1.6-3.2-7.2H16Z" fill="#f4f4f5" stroke="#17181c" stroke-width="2" stroke-linejoin="round"/></g>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="236" viewBox="0 0 360 236" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+  <title id="title">Tes propres plugins</title>
+  <desc id="desc">Un dossier de plugin glissé dans la fenêtre.</desc>
+  <rect width="360" height="236" rx="16" fill="#17181c"/>
+  <g transform="translate(180 0)"><g transform="translate(16 0)"><rect x="-148" y="36" width="232" height="164" rx="12" fill="#2c2f37"/><rect x="-132" y="52" width="200" height="132" rx="8" fill="none" stroke="#b4b8c3" stroke-width="3" stroke-dasharray="10 8"/><path transform="translate(-24 70) scale(5.6)" d="M2 5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.7.9l.8 1.2a2 2 0 0 0 1.7.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z" fill="#43a25a"/><path transform="translate(66 148) scale(1.9)" d="M0 0v20l5-4.6 3.2 7.4 3.8-1.6-3.2-7.2H16Z" fill="#f4f4f5" stroke="#17181c" stroke-width="2" stroke-linejoin="round"/></g></g>
+</svg>

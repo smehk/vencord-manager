@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="236" viewBox="0 0 360 236" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+  <title id="title">Retour en arrière</title>
+  <desc id="desc">Une prise débranchée, comme Vencord retiré de Discord.</desc>
+  <rect width="360" height="236" rx="16" fill="#17181c"/>
+  <g transform="translate(180 0)"><g transform="translate(-84 34) scale(7)" fill="none" stroke-width=".72" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(-1.6 1.6)" stroke="#b4b8c3"><path fill="#2c2f37" d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/></g><g transform="translate(1.6 -1.6)" stroke="#8fd6a2"><path fill="#25382c" d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/><path d="m19 5 3-3M7.5 13.5 10 11m.5 5.5L13 14" /></g></g></g>
+</svg>
