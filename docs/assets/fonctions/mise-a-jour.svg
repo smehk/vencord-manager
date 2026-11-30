@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="236" viewBox="0 0 360 236" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+  <title id="title">Mise à jour automatique</title>
+  <desc id="desc">Un fichier téléchargé et vérifié.</desc>
+  <rect width="360" height="236" rx="16" fill="#17181c"/>
+  <g transform="translate(180 0)"><path d="M-60 44a12 12 0 0 1 12-12H20l40 40v120a12 12 0 0 1-12 12H-48a12 12 0 0 1-12-12Z" fill="#2c2f37"/><path d="M20 32v28a12 12 0 0 0 12 12h28Z" fill="#5b606e"/><path d="M0 92v60m-24-24 24 24 24-24" fill="none" stroke="#f4f4f5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="56" cy="188" r="26" fill="#43a25a" stroke="#17181c" stroke-width="5"/><path d="M45.08 188l7.8 8.32 14.560000000000002-16.64" fill="none" stroke="#17181c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

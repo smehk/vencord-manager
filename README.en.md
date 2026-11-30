@@ -24,22 +24,96 @@ Vencord Manager is a Windows app that installs [Vencord](https://vencord.dev) on
 
 ## Preview
 
+Pick your Discord edition on the left, then apply Vencord. The console on the right shows every step.
+
 <p align="center">
   <img src="docs/assets/apercu-en.png" width="100%" alt="Vencord Manager main screen: on the left, the detected Discord editions (Stable, PTB, Canary, Dev) marked Installed and the Apply to Stable button; on the right, the console">
 </p>
 
-The main screen: the Discord editions found on the PC, the button that applies Vencord, and the console that shows every step.
-
 ## Features
 
-- **Guided setup**: on first launch, the app installs Git, Node.js and pnpm if they are missing, downloads Vencord and builds it.
-- **One button to apply**: Vencord is built, then connected to Discord with Vencord's official installer. Discord restarts on its own.
-- **Your own plugins**: drop a plugin file or folder into the window and it is copied to the right place.
-- **Backup before updating**: before each Vencord update, your changes are set aside, then put back.
-- **Undo**: one button removes Vencord and returns Discord to its original state.
-- **Every edition**: Stable, PTB, Canary and Dev.
-- **Automatic app updates**, with a check of the downloaded file.
-- **Interface** in French, English, Turkish and Moroccan Darija.
+<table>
+<tr>
+<td width="30%"><a href="#installation"><img src="docs/assets/fonctions/installation.svg" width="100%" alt="Git, Node.js and pnpm checked off, then Vencord. See the installation"></a></td>
+<td>
+
+### Guided setup
+
+On first launch, the app installs Git, Node.js and pnpm if they are missing, downloads Vencord and builds it.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#put-vencord-on-discord"><img src="docs/assets/fonctions/appliquer.en.svg" width="100%" alt="The Apply to Stable button. See the steps"></a></td>
+<td>
+
+### One button to apply
+
+Vencord is built, then connected to Discord with Vencord's official installer. Discord restarts on its own.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#add-a-plugin"><img src="docs/assets/fonctions/plugins.svg" width="100%" alt="A folder dropped into the window. See the steps"></a></td>
+<td>
+
+### Your own plugins
+
+Drop a plugin file or folder into the window and it is copied to the right place.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#keep-everything-up-to-date"><img src="docs/assets/fonctions/sauvegarde.svg" width="100%" alt="Changes set aside, then put back. See the steps"></a></td>
+<td>
+
+### Backup before updating
+
+Before each Vencord update, your changes are set aside, then put back.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#troubleshooting"><img src="docs/assets/fonctions/retour.svg" width="100%" alt="An unplugged connector. See the help"></a></td>
+<td>
+
+### Undo
+
+One button removes Vencord and returns Discord to its original state.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#put-vencord-on-discord"><img src="docs/assets/fonctions/editions.svg" width="100%" alt="The Stable, PTB, Canary and Dev editions. See the steps"></a></td>
+<td>
+
+### Every edition
+
+The app supports Discord Stable, PTB, Canary and Dev.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#keep-everything-up-to-date"><img src="docs/assets/fonctions/mise-a-jour.svg" width="100%" alt="A downloaded and checked file. See the steps"></a></td>
+<td>
+
+### Automatic app updates
+
+The app looks for new versions every time it opens and offers to install them. The downloaded file is checked before it is installed.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><img src="docs/assets/fonctions/langues.en.svg" width="100%" alt="The language list, with English selected"></td>
+<td>
+
+### Four languages
+
+The interface is available in French, English, Turkish and Moroccan Darija.
+
+</td>
+</tr>
+</table>
 
 ## Installation
 

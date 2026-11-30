@@ -24,22 +24,96 @@ Vencord Manager est une application Windows qui installe [Vencord](https://venco
 
 ## Aperçu
 
+Choisis ton édition de Discord à gauche, puis applique Vencord. La console, à droite, affiche chaque étape.
+
 <p align="center">
   <img src="docs/assets/apercu.png" width="100%" alt="Écran principal de Vencord Manager : à gauche les éditions de Discord détectées (Stable, PTB, Canary, Dev) marquées Installé et le bouton Appliquer à Stable, à droite la console">
 </p>
 
-L'écran principal : les éditions de Discord trouvées sur le PC, le bouton pour appliquer Vencord et la console qui affiche chaque étape.
-
 ## Fonctionnalités
 
-- **Installation guidée** : au premier lancement, l'application installe Git, Node.js et pnpm s'ils manquent, télécharge Vencord et le compile.
-- **Un bouton pour appliquer** : Vencord est compilé puis branché sur Discord avec l'installateur officiel de Vencord. Discord redémarre tout seul.
-- **Tes propres plugins** : glisse un fichier ou un dossier de plugin dans la fenêtre, il est copié au bon endroit.
-- **Sauvegarde avant mise à jour** : avant chaque mise à jour de Vencord, tes modifications sont mises de côté puis remises en place.
-- **Retour en arrière** : un bouton retire Vencord et rend à Discord son état d'origine.
-- **Toutes les éditions** : Stable, PTB, Canary et Dev.
-- **Mise à jour automatique** de l'application, avec vérification du fichier téléchargé.
-- **Interface** en français, anglais, turc et darija marocaine.
+<table>
+<tr>
+<td width="30%"><a href="#installation"><img src="docs/assets/fonctions/installation.svg" width="100%" alt="Git, Node.js et pnpm cochés, puis Vencord. Voir l'installation"></a></td>
+<td>
+
+### Installation guidée
+
+Au premier lancement, l'application installe Git, Node.js et pnpm s'ils manquent, télécharge Vencord et le compile.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#mettre-vencord-sur-discord"><img src="docs/assets/fonctions/appliquer.svg" width="100%" alt="Le bouton Appliquer à Stable. Voir les étapes"></a></td>
+<td>
+
+### Un bouton pour appliquer
+
+Vencord est compilé puis branché sur Discord avec l'installateur officiel de Vencord. Discord redémarre tout seul.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#ajouter-un-plugin"><img src="docs/assets/fonctions/plugins.svg" width="100%" alt="Un dossier glissé dans la fenêtre. Voir les étapes"></a></td>
+<td>
+
+### Tes propres plugins
+
+Glisse un fichier ou un dossier de plugin dans la fenêtre, il est copié au bon endroit.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#garder-tout-à-jour"><img src="docs/assets/fonctions/sauvegarde.svg" width="100%" alt="Des modifications mises de côté, puis remises en place. Voir les étapes"></a></td>
+<td>
+
+### Sauvegarde avant mise à jour
+
+Avant chaque mise à jour de Vencord, tes modifications sont mises de côté puis remises en place.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#en-cas-de-problème"><img src="docs/assets/fonctions/retour.svg" width="100%" alt="Une prise débranchée. Voir l'aide"></a></td>
+<td>
+
+### Retour en arrière
+
+Un bouton retire Vencord et rend à Discord son état d'origine.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#mettre-vencord-sur-discord"><img src="docs/assets/fonctions/editions.svg" width="100%" alt="Les éditions Stable, PTB, Canary et Dev. Voir les étapes"></a></td>
+<td>
+
+### Toutes les éditions
+
+L'application prend en charge Discord Stable, PTB, Canary et Dev.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><a href="#garder-tout-à-jour"><img src="docs/assets/fonctions/mise-a-jour.svg" width="100%" alt="Un fichier téléchargé et vérifié. Voir les étapes"></a></td>
+<td>
+
+### Mise à jour automatique
+
+L'application cherche les nouvelles versions à chaque ouverture et te propose de les installer. Le fichier téléchargé est vérifié avant l'installation.
+
+</td>
+</tr>
+<tr>
+<td width="30%"><img src="docs/assets/fonctions/langues.svg" width="100%" alt="La liste des langues, avec le français sélectionné"></td>
+<td>
+
+### Quatre langues
+
+L'interface est disponible en français, anglais, turc et darija marocaine.
+
+</td>
+</tr>
+</table>
 
 ## Installation
 

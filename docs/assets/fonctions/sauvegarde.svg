@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="236" viewBox="0 0 360 236" role="img" aria-labelledby="title desc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+  <title id="title">Sauvegarde</title>
+  <desc id="desc">Les modifications sont mises de côté, puis remises en place.</desc>
+  <rect width="360" height="236" rx="16" fill="#17181c"/>
+  <g transform="translate(180 0)"><rect x="-152" y="48" width="116" height="140" rx="12" fill="#2c2f37"/><rect x="-136" y="76" width="84" height="10" rx="5" fill="#434752"/><rect x="-136" y="100" width="60" height="10" rx="5" fill="#434752"/><rect x="-136" y="128" width="84" height="10" rx="5" fill="#43a25a"/><rect x="-136" y="152" width="56" height="10" rx="5" fill="#43a25a"/><path d="M-20 100H20m-12-10 12 10-12 10" fill="none" stroke="#f4f4f5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 136H-20m12-10-12 10 12 10" fill="none" stroke="#f4f4f5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="48" y="92" width="92" height="92" rx="10" fill="#5b606e"/><rect x="36" y="64" width="116" height="36" rx="8" fill="#b4b8c3"/><rect x="76" y="116" width="36" height="10" rx="5" fill="#f4f4f5"/></g>
+</svg>
