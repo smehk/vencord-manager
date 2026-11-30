@@ -17,9 +17,7 @@
 Vencord Manager est une application Windows qui installe [Vencord](https://vencord.dev) sur Discord et le garde à jour. Elle prépare tout ce qu'il faut, compile Vencord avec tes plugins et l'applique à Discord en un clic. Tu n'as besoin ni de terminal, ni de connaissances en programmation.
 
 <p align="center">
-  <a href="https://github.com/smehk/vencord-manager-downloads/releases/latest/download/VencordManagerSetup.exe"><b>Télécharger pour Windows</b></a>
-  ·
-  <a href="https://github.com/smehk/vencord-manager-downloads/releases">Toutes les versions</a>
+  <a href="https://github.com/smehk/vencord-manager-downloads/releases/latest/download/VencordManagerSetup.exe"><img src="docs/assets/telecharger.svg" width="278" alt="Télécharger pour Windows"></a>
 </p>
 
 ## Aperçu
