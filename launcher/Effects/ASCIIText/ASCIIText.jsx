@@ -40,6 +40,7 @@ uniform vec4 uRipples[RIPPLES];
 uniform float uIntro;
 uniform float uLight;
 uniform float uReady;
+uniform float uSmall;
 out vec4 fragColor;
 
 float hash(vec2 p) {
@@ -99,7 +100,7 @@ void main() {
     if (ripple.w <= 0.0) continue;
     float radius = ripple.z * max(uSize.x, uSize.y) * 0.75;
     float gap = abs(distance(center, ripple.xy) - radius);
-    float band = max(uCell.y * 3.0, 24.0);
+    float band = max(uCell.y * 3.0, mix(24.0, 8.0, uSmall));
     float strength = (1.0 - smoothstep(0.0, 1.2, ripple.z)) * (1.0 - smoothstep(0.0, band, gap));
     ring = max(ring, strength);
     push += normalize(center - ripple.xy + 0.001) * strength * uCell.y * 1.5;
@@ -109,23 +110,33 @@ void main() {
   float content = step(0.02, base.a);
   float gray = clamp(dot(base.rgb, vec3(0.3, 0.6, 0.1)), 0.0, 1.0);
   float index = content > 0.0 ? max(1.0, floor(gray * (uGlyphCount - 1.0) + 0.5)) : 0.0;
+  // A small title has too few cells to draw its letters: keep their sharp outline and fill it with varied characters.
+  vec4 sharp = scene(pixel - push);
+  if (uSmall > 0.5 && content > 0.0) index = 1.0 + floor((0.3 + 0.7 * hash(cell * 2.3 + 5.0)) * (uGlyphCount - 1.0));
   float randomGlyph = 1.0 + floor(hash(cell * 1.7 + tick * 0.37) * (uGlyphCount - 1.0));
 
-  float reach = uSize.y * 0.18 * (0.5 + uScramble);
+  float reach = uSize.y * mix(0.18, 0.25, uSmall) * (0.5 + uScramble);
   float scramble = uHover * uScramble * (1.0 - smoothstep(reach * 0.35, reach, distance(center, uPointer)));
   if (content > 0.0 && hash(cell + tick * 7.13) < scramble * 0.8) index = randomGlyph;
   if (hash(cell + tick * 3.1) < ring) index = randomGlyph;
+  // Around the pointer, characters also escape from the letters.
+  float escape = uSmall * scramble * step(hash(cell * 1.3 + tick * 2.7), scramble * 0.4);
+  if (escape > 0.0) index = randomGlyph;
   float decoding = step(hash(cell * 0.37 + 2.1), uIntro);
   if (content > 0.0 && decoding > 0.0) index = randomGlyph;
 
   float mask = texture(uGlyphs, vec2((index + local.x) / uGlyphCount, local.y)).a;
-  float glyphAlpha = mask * max(content * (1.0 - decoding * 0.35), ring * 0.75);
+  mask = mix(mask, smoothstep(0.12, 0.5, mask), uSmall);
+  float ink = mix(content, sharp.a, uSmall);
+  float glyphAlpha = mask * max(max(ink * (1.0 - decoding * 0.35), ring * 0.75), escape);
 
   float spread = length((pixel - uSize * 0.5) / (uSize * 0.5)) * 0.7071;
   vec3 tint = mix(mix(uColors[0], uColors[1], smoothstep(0.0, 0.5, spread)), uColors[2], smoothstep(0.5, 1.0, spread));
-  float blockAlpha = base.a * uBlocks * (1.0 - uIntro);
-  vec3 under = base.rgb * blockAlpha;
-  vec3 color = mix(under, abs(tint - under), glyphAlpha);
+  float blockAlpha = mix(base.a, sharp.a, uSmall) * uBlocks * (1.0 - uIntro);
+  vec3 under = mix(base.rgb, sharp.rgb, uSmall) * blockAlpha;
+  // On a small title the characters glow over darker letters. Their difference would only leave dark specks.
+  vec3 lit = min(tint * 1.15 + 0.08 + 0.5 * scramble, vec3(1.0));
+  vec3 color = mix(under, mix(abs(tint - under), lit, uSmall), glyphAlpha);
   float alpha = max(blockAlpha, glyphAlpha) * uReady;
   color = clamp(hueRotate(color, uHue), 0.0, 1.0) * uReady;
   if (uLight > 0.5) color = vec3(alpha) - color;
@@ -200,6 +211,9 @@ export default function ASCIIText({
   textColor = '#fdf9f3',
   colors = ['#ff6188', '#fc9867', '#ffd866'],
   textScale = 1,
+  textSize = 0,
+  inset = 0,
+  restful = false,
   blocks = 0.9,
   waves = 1,
   waveSpeed = 1,
@@ -224,6 +238,9 @@ export default function ASCIIText({
   const settings = {
     cellSize: Math.max(3, asciiFontSize),
     textScale: clamp(textScale, 0.1, 3),
+    textSize,
+    inset,
+    restful,
     blocks: clamp(blocks, 0, 1),
     waves: Math.max(0, waves),
     waveSpeed: Math.max(0, waveSpeed),
@@ -300,7 +317,8 @@ export default function ASCIIText({
           'uRipples',
           'uIntro',
           'uLight',
-          'uReady'
+          'uReady',
+          'uSmall'
         ]) {
           uniforms[name] = gl.getUniformLocation(program, name);
         }
@@ -340,7 +358,8 @@ export default function ASCIIText({
       inside: false,
       visible: true,
       ripples: [],
-      introPlayed: false
+      introPlayed: false,
+      life: 1
     };
     const rippleData = new Float32Array(RIPPLES * 4);
     const colorData = new Float32Array(9);
@@ -353,7 +372,7 @@ export default function ASCIIText({
       const textCanvas = drawText(value, family, weight, color);
       const glyphCanvas = drawGlyphs(characters, family);
       if (!textCanvas || !glyphCanvas) return;
-      upload(textTexture, textCanvas, false);
+      upload(textTexture, textCanvas, settingsRef.current.textSize > 0);
       upload(glyphTexture, glyphCanvas, true);
       state.textAspect = textCanvas.width / textCanvas.height;
       state.glyphCount = Array.from(characters).length;
@@ -390,6 +409,12 @@ export default function ASCIIText({
       const s = settingsRef.current;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
+      // Restful: waves, tilt and color split fade out after the pointer leaves, until the text is flat and still.
+      if (s.restful) {
+        const goal = state.inside || state.intro > 0 ? 1 : 0;
+        state.life += (goal - state.life) * (1 - Math.exp(-dt / 0.35));
+        if (!goal && state.life < 0.004) state.life = 0;
+      }
       state.time += reduce ? 0 : dt;
       const dpr = canvas.width / Math.max(1, container.clientWidth);
 
@@ -398,7 +423,7 @@ export default function ASCIIText({
       if (s.interactive && state.inside) {
         targetX = state.targetY * 0.5 * s.tilt;
         targetY = state.targetX * 0.5 * s.tilt;
-      } else if (s.idle && !reduce) {
+      } else if (s.idle && !reduce && !s.restful) {
         targetX = Math.sin(state.time * 0.55) * 0.12 * s.tilt;
         targetY = Math.sin(state.time * 0.4 + 1.3) * 0.2 * s.tilt;
       }
@@ -411,6 +436,7 @@ export default function ASCIIText({
       delta = Math.atan2(Math.sin(delta), Math.cos(delta));
       state.hue += delta * (1 - Math.exp(-dt / 0.25));
       state.hover += ((s.interactive && state.inside ? 1 : 0) - state.hover) * (1 - Math.exp(-dt / 0.2));
+      if (s.restful && state.life === 0) state.tiltX = state.tiltY = state.hover = 0;
       if (state.intro > 0) state.intro = Math.max(0, state.intro - dt / 1.4);
 
       rippleData.fill(0);
@@ -435,12 +461,16 @@ export default function ASCIIText({
       gl.uniform2f(uniforms.uCell, s.cellSize * 0.62 * dpr, s.cellSize * dpr);
       gl.uniform1f(uniforms.uGlyphCount, state.glyphCount);
       gl.uniform1f(uniforms.uTextAspect, state.textAspect);
-      gl.uniform1f(uniforms.uPlaneHeight, 0.5 * s.textScale);
+      gl.uniform1f(
+        uniforms.uPlaneHeight,
+        s.textSize > 0 ? (s.textSize * 1.3) / Math.max(1, container.clientHeight) : 0.5 * s.textScale
+      );
+      gl.uniform1f(uniforms.uSmall, s.textSize > 0 ? 1 : 0);
       gl.uniform2f(uniforms.uTilt, state.tiltX, state.tiltY);
       gl.uniform1f(uniforms.uTime, state.time);
-      gl.uniform1f(uniforms.uWaves, s.waves);
+      gl.uniform1f(uniforms.uWaves, s.waves * state.life);
       gl.uniform1f(uniforms.uWaveSpeed, s.waveSpeed);
-      gl.uniform1f(uniforms.uChroma, s.chroma);
+      gl.uniform1f(uniforms.uChroma, s.chroma * state.life);
       gl.uniform1f(uniforms.uBlocks, s.blocks);
       const key = s.colors.join();
       if (key !== colorKey) {
@@ -458,7 +488,8 @@ export default function ASCIIText({
       gl.uniform1f(uniforms.uReady, state.ready ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      if (state.visible) raf = requestAnimationFrame(frame);
+      const busy = !s.restful || !state.ready || state.life > 0 || state.intro > 0 || state.ripples.length > 0;
+      if (state.visible && busy) raf = requestAnimationFrame(frame);
     };
 
     const wake = () => {
@@ -484,15 +515,18 @@ export default function ASCIIText({
     const onMove = event => {
       locate(event);
       state.inside = true;
+      wake();
     };
     const onLeave = () => {
       state.inside = false;
+      wake();
     };
     const onDown = event => {
       const s = settingsRef.current;
       if (!s.interactive || !s.clickRipple) return;
       locate(event);
       state.ripples.push({ x: state.pointerX, y: state.pointerY, age: 0 });
+      wake();
     };
 
     const resizeObserver = new ResizeObserver(resize);
@@ -505,6 +539,8 @@ export default function ASCIIText({
     container.addEventListener('pointermove', onMove);
     container.addEventListener('pointerdown', onDown);
     container.addEventListener('pointerleave', onLeave);
+    // The host reports that the pointer left its window as a blur.
+    window.addEventListener('blur', onLeave);
     resize();
     wake();
 
@@ -517,6 +553,7 @@ export default function ASCIIText({
       container.removeEventListener('pointermove', onMove);
       container.removeEventListener('pointerdown', onDown);
       container.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('blur', onLeave);
       gl.deleteTexture(textTexture);
       gl.deleteTexture(glyphTexture);
       gl.deleteBuffer(buffer);

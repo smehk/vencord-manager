@@ -85,6 +85,7 @@ const GlitchText = ({
   flicker = false,
   trigger = 'always',
   burstDuration = 0.6,
+  restful = false,
   color,
   fontSize,
   fontWeight
@@ -96,7 +97,7 @@ const GlitchText = ({
   settingsRef.current = settings;
 
   const safeMode = MODES.includes(mode) ? mode : 'slices';
-  const activeTrigger = trigger === 'hover' || trigger === 'click' ? trigger : enableOnHover ? 'hover' : 'always';
+  const activeTrigger = trigger === 'hover' || trigger === 'click' ? trigger : enableOnHover || restful ? 'hover' : 'always';
   const chars = safeMode === 'noise' && typeof children === 'string' ? Array.from(children) : null;
   const charCount = chars ? chars.length : 0;
 
@@ -119,6 +120,10 @@ const GlitchText = ({
     let event = null;
     let alpha = 1;
     let jitter = [1, 1, 0, 0];
+    // Restful: where the pointer is on the text (0–100 %), and how hard it just moved (-1–1).
+    let aim = 50;
+    let pull = 0;
+    let lastX = null;
 
     const write = (name, value) => {
       if (written[name] === value) return;
@@ -226,6 +231,14 @@ const GlitchText = ({
           ay = off * live.ay;
           by = off * live.by;
         }
+        if (restful && hovering) {
+          // One slice stays under the pointer and is dragged along with it.
+          const half = 13 + 9 * Math.abs(pull);
+          b = [aim - half, 100 - aim - half];
+          bx = off * (pull * 4 + (pull < 0 ? -1 : 1) * 0.8 * jitter[0]);
+          by = 0;
+          pull *= Math.exp(-dt / 0.14);
+        }
       } else if (safeMode === 'rgb') {
         const spread = off * (0.22 + 0.45 * power);
         ax = spread * jitter[0];
@@ -287,12 +300,21 @@ const GlitchText = ({
       raf = requestAnimationFrame(frame);
     };
 
+    const onTrack = e => {
+      const box = root.getBoundingClientRect();
+      aim = clamp(((e.clientY - box.top) / Math.max(1, box.height)) * 100, 12, 88);
+      if (lastX !== null) pull = clamp(pull + (e.clientX - lastX) / 14, -1, 1);
+      lastX = e.clientX;
+      hovering = true;
+      wake();
+    };
     const onEnter = () => {
       hovering = true;
       wake();
     };
     const onLeave = () => {
       hovering = false;
+      lastX = null;
     };
     const onClick = () => {
       const now = performance.now();
@@ -304,7 +326,13 @@ const GlitchText = ({
       wake();
     };
 
-    if (activeTrigger === 'hover') {
+    if (restful) {
+      // The whole title area reacts. The host reports that the pointer left its window as a blur.
+      window.addEventListener('pointermove', onTrack);
+      window.addEventListener('pointerdown', onClick);
+      window.addEventListener('blur', onLeave);
+      if (!reduce) onClick();
+    } else if (activeTrigger === 'hover') {
       root.addEventListener('pointerenter', onEnter);
       root.addEventListener('pointerleave', onLeave);
     }
@@ -326,9 +354,12 @@ const GlitchText = ({
       root.removeEventListener('pointerenter', onEnter);
       root.removeEventListener('pointerleave', onLeave);
       root.removeEventListener('click', onClick);
+      window.removeEventListener('pointermove', onTrack);
+      window.removeEventListener('pointerdown', onClick);
+      window.removeEventListener('blur', onLeave);
       rest();
     };
-  }, [safeMode, activeTrigger, charCount]);
+  }, [safeMode, activeTrigger, charCount, restful]);
 
   const rootStyle = {
     color,

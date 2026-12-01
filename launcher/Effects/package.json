@@ -1,1 +1,1 @@
-{"private":true,"scripts":{"build":"node build.cjs"},"dependencies":{"@gsap/react":"^2.1.2","gsap":"^3.13.0","ogl":"1.0.11","react":"18.3.1","react-dom":"18.3.1","vgpu":"^0.3.1"},"devDependencies":{"esbuild":"0.25.12"}}
+{"private":true,"scripts":{"build":"node build.cjs"},"dependencies":{"ogl":"1.0.11","react":"18.3.1","react-dom":"18.3.1","vgpu":"^0.3.1"},"devDependencies":{"esbuild":"0.25.12"}}

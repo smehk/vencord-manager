@@ -53,6 +53,11 @@ const ParticleText = ({
   text = 'React Bits',
   particleSize = 2,
   density = 4,
+  spacing = 0,
+  maxCount = 0,
+  heatRange = HEAT_RANGE,
+  heatStart = HEAT_DEADZONE,
+  restful = false,
   color = 'currentColor',
   highlightColor = '#ff5a36',
   highlightMode = 'motion',
@@ -84,6 +89,11 @@ const ParticleText = ({
       text,
       particleSize,
       density,
+      spacing,
+      maxCount,
+      heatRange,
+      heatStart,
+      restful,
       color,
       highlightColor,
       highlightMode,
@@ -138,6 +148,7 @@ const ParticleText = ({
     let last = 0;
     let visible = true;
     let alive = true;
+    let life = 1;
     let colorKey = '';
     let palette = [];
     let glowColor = '#000000';
@@ -152,7 +163,7 @@ const ParticleText = ({
       !s.fontFamily || s.fontFamily === 'inherit'
         ? window.getComputedStyle(container).fontFamily || 'sans-serif'
         : s.fontFamily;
-    const layoutKey = s => [s.text, s.fontSize, s.fontWeight, family(s), s.density].join('|');
+    const layoutKey = s => [s.text, s.fontSize, s.fontWeight, family(s), s.density, s.spacing].join('|');
     const sizeKey = () => {
       const rect = container.getBoundingClientRect();
       return `${Math.floor(rect.width)}x${Math.floor(rect.height)}@${Math.min(window.devicePixelRatio || 1, 2)}`;
@@ -348,7 +359,13 @@ const ParticleText = ({
       pointer.smoothY += (pointer.y - pointer.smoothY) * chase;
 
       const repel = pointer.active && !reducedMotion && s.pointerRepel > 0 && s.repelRadius > 0;
-      const drift = !reducedMotion && s.idleDrift > 0;
+      // Restful: the drift fades out after the pointer leaves, so the text ends up sharp and still.
+      if (s.restful) {
+        const goal = pointer.active || gathering ? 1 : 0;
+        life += (goal - life) * (1 - Math.exp(-dt / 0.35));
+        if (!goal && life < 0.01) life = 0;
+      }
+      const drift = !reducedMotion && s.idleDrift * life > 0;
       const motionHeat = s.highlightMode !== 'gradient';
       const lines = s.shape === 'line';
       const floor = gathering ? (FADE_FLOOR[introMode] ?? 0) : 0;
@@ -384,8 +401,8 @@ const ParticleText = ({
           }
           if (progress < 1) complete = false;
         } else if (drift) {
-          baseX += Math.sin(time * 0.9 + particle.seed * 10) * s.idleDrift * particle.depth;
-          baseY += Math.cos(time * 0.75 + particle.depth * 10) * s.idleDrift * particle.depth;
+          baseX += Math.sin(time * 0.9 + particle.seed * 10) * s.idleDrift * life * particle.depth;
+          baseY += Math.cos(time * 0.75 + particle.depth * 10) * s.idleDrift * life * particle.depth;
         }
 
         if (bursting) {
@@ -424,6 +441,10 @@ const ParticleText = ({
         particle.x += moveX;
         particle.y += moveY;
         if (Math.abs(moveX) + Math.abs(moveY) > 0.02) moving = true;
+        else if (s.restful) {
+          particle.x = baseX;
+          particle.y = baseY;
+        }
 
         if (lines) {
           const speed = Math.hypot(moveX, moveY) / frames;
@@ -438,7 +459,7 @@ const ParticleText = ({
 
         const heat = motionHeat
           ? clamp(
-              (Math.hypot(particle.x - particle.targetX, particle.y - particle.targetY) - HEAT_DEADZONE) / HEAT_RANGE,
+              (Math.hypot(particle.x - particle.targetX, particle.y - particle.targetY) - s.heatStart) / s.heatRange,
               0,
               1
             )
@@ -561,7 +582,7 @@ const ParticleText = ({
       let metrics = offCtx.measureText(content);
       const measuredWidth = Math.max(1, metrics.width);
       if (measuredWidth > maxTextWidth) {
-        resolvedSize = Math.max(18, resolvedSize * (maxTextWidth / measuredWidth));
+        resolvedSize = Math.max(8, resolvedSize * (maxTextWidth / measuredWidth));
         font = `${s.fontWeight} ${resolvedSize}px ${resolvedFamily}`;
         await waitForFonts(font);
         if (currentBuild !== buildId || !alive) return;
@@ -569,6 +590,12 @@ const ParticleText = ({
         metrics = offCtx.measureText(content);
       }
 
+      // Sampled at its own scale, the grain can be finer than two pixels on a small title.
+      const detail = s.spacing > 0 ? 1 / s.spacing : 1;
+      if (detail !== 1) {
+        offCtx.font = `${s.fontWeight} ${resolvedSize * detail}px ${resolvedFamily}`;
+        metrics = offCtx.measureText(content);
+      }
       const left = Math.ceil(metrics.actualBoundingBoxLeft || 0);
       const right = Math.ceil(metrics.actualBoundingBoxRight || metrics.width);
       const ascent = Math.ceil(metrics.actualBoundingBoxAscent || resolvedSize * 0.78);
@@ -580,7 +607,7 @@ const ParticleText = ({
       offscreen.width = textWidth + padding * 2;
       offscreen.height = textHeight + padding * 2;
       offCtx.clearRect(0, 0, offscreen.width, offscreen.height);
-      offCtx.font = font;
+      offCtx.font = `${s.fontWeight} ${resolvedSize * detail}px ${resolvedFamily}`;
       offCtx.textAlign = 'left';
       offCtx.textBaseline = 'alphabetic';
       offCtx.fillStyle = '#ffffff';
@@ -588,22 +615,22 @@ const ParticleText = ({
 
       const imageData = offCtx.getImageData(0, 0, offscreen.width, offscreen.height);
       const targets = [];
-      const sampleStep = Math.max(2, Math.floor(s.density));
+      const sampleStep = s.spacing > 0 ? 1 : Math.max(2, Math.floor(s.density));
 
       for (let y = 0; y < offscreen.height; y += sampleStep) {
         for (let x = 0; x < offscreen.width; x += sampleStep) {
           const alpha = imageData.data[(y * offscreen.width + x) * 4 + 3];
           if (alpha > 40) {
             targets.push({
-              x: nextWidth / 2 - offscreen.width / 2 + x,
-              y: nextHeight / 2 - offscreen.height / 2 + y,
+              x: nextWidth / 2 + (x - offscreen.width / 2) / detail,
+              y: nextHeight / 2 + (y - offscreen.height / 2) / detail,
               alpha: alpha / 255
             });
           }
         }
       }
 
-      const maxParticles = Math.max(900, Math.min(5200, Math.floor((nextWidth * nextHeight) / 90)));
+      const maxParticles = s.maxCount || Math.max(900, Math.min(5200, Math.floor((nextWidth * nextHeight) / 90)));
       const stride = Math.max(1, Math.ceil(targets.length / maxParticles));
       const selected = targets.filter((_, index) => index % stride === 0);
       const intro = introPending && !reducedMotion;
@@ -748,6 +775,8 @@ const ParticleText = ({
     canvas.addEventListener('pointerleave', handlePointerLeave);
     canvas.addEventListener('pointerdown', handlePointerDown);
     canvas.addEventListener('click', handleClick);
+    // The host reports that the pointer left its window as a blur.
+    window.addEventListener('blur', handlePointerLeave);
 
     const resizeObserver = new ResizeObserver(() => {
       if (sizeKey() !== requestedSize) queueSample(false);
@@ -783,6 +812,7 @@ const ParticleText = ({
       canvas.removeEventListener('pointerleave', handlePointerLeave);
       canvas.removeEventListener('pointerdown', handlePointerDown);
       canvas.removeEventListener('click', handleClick);
+      window.removeEventListener('blur', handlePointerLeave);
       if (raf) cancelAnimationFrame(raf);
       if (sampleFrame) cancelAnimationFrame(sampleFrame);
     };

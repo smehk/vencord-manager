@@ -12,6 +12,168 @@ using System.Windows.Media.Imaging;
 
 internal static class EffectsTest
 {
+    // Pulls one letter of the Elastic Mesh title and checks that the others stay still, then that it springs back.
+    private static async Task PullLetter(Type type, Grid surface, dynamic web)
+    {
+        var pointer = type.GetMethod("Pointer", BindingFlags.Instance | BindingFlags.NonPublic);
+        Action<string, double, double> send = (name, x, y) => pointer.Invoke(surface, new object[] { name, new Point(x, y) });
+        send("pointerleave", -1, -1);
+        await Task.Delay(2500);
+        int[] rest = await LetterTops(web);
+        // The last letter: its neighbours are all on the left.
+        int right = Array.FindLastIndex(rest, top => top >= 0);
+        int left = right;
+        while (left > 0 && rest[left - 1] >= 0) left--;
+        double scale = rest.Length / surface.ActualWidth;
+        double startX = (right - 3 * scale) / scale, startY = surface.ActualHeight / 2;
+        send("pointermove", startX, startY);
+        send("pointerdown", startX, startY);
+        for (int i = 1; i <= 20; i++) { send("pointermove", startX, startY - 14.0 * i / 20); await Task.Delay(20); }
+        await Task.Delay(700);
+        int[] pulled = await LetterTops(web);
+        await RequireSmooth(web, 11);
+        string shot = Environment.GetEnvironmentVariable("VCM_PULL_SHOT");
+        if (!String.IsNullOrEmpty(shot))
+            using (var file = File.Create(shot))
+            {
+                dynamic core = web.CoreWebView2;
+                var format = core.GetType().Assembly.GetType("Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat");
+                await core.CapturePreviewAsync((dynamic)Enum.Parse(format, "Png"), file);
+            }
+        send("pointerup", startX, startY - 14);
+        send("pointerleave", -1, -1);
+        await Task.Delay(2500);
+        int[] released = await LetterTops(web);
+        int movedLetter = 0, movedOthers = 0, returned = 0;
+        for (int x = left + 2; x < right - 2; x++)
+        {
+            movedLetter = Math.Max(movedLetter, rest[x] - pulled[x]);
+            returned = Math.Max(returned, Math.Abs(rest[x] - released[x]));
+        }
+        for (int x = 0; x < left - 2; x++) movedOthers = Math.Max(movedOthers, Math.Abs(rest[x] - pulled[x]));
+        Console.WriteLine("Elastic Mesh : lettre tirée {0} px, autres lettres {1} px, écart après relâchement {2} px", movedLetter, movedOthers, returned);
+        if (movedLetter < 5 * scale) throw new Exception("The pulled letter did not move");
+        if (movedOthers > 2) throw new Exception("Pulling one letter moved the others");
+        if (returned > 2) throw new Exception("The released letter did not return");
+        await RequireRest(web, 11);
+    }
+
+    // Hovers, holds and releases: the title must react to each, then come back exactly to rest.
+    private static async Task PlayWithTitle(Type type, Grid surface, dynamic web, int scene)
+    {
+        var pointer = type.GetMethod("Pointer", BindingFlags.Instance | BindingFlags.NonPublic);
+        Action<string, double, double> send = (name, x, y) => pointer.Invoke(surface, new object[] { name, new Point(x, y) });
+        send("pointerleave", -1, -1);
+        await Task.Delay(2500);
+        int[] rest = await Pixels(web, scene + "-repos");
+        double y0 = surface.ActualHeight / 2 + 3;
+        for (int i = 0; i <= 20; i++) { send("pointermove", surface.ActualWidth * (.3 + .25 * i / 20), y0); await Task.Delay(20); }
+        int[] hover = await Pixels(web, scene + "-survol");
+        send("pointerdown", surface.ActualWidth * .55, y0);
+        // Longer than the usual 2.4 s of animation: holding still must keep the title alive.
+        await Task.Delay(3000);
+        int[] held = await Pixels(web, scene + "-maintien");
+        await Task.Delay(130);
+        int[] later = await Pixels(web, scene + "-maintien2");
+        await RequireSmooth(web, scene);
+        send("pointerup", surface.ActualWidth * .55, y0);
+        await Task.Delay(120);
+        int[] thrown = await Pixels(web, scene + "-relache");
+        send("pointerleave", -1, -1);
+        await Task.Delay(3200);
+        int[] back = await Pixels(web, scene + "-retour");
+        int[] changes = { Difference(rest, hover), Difference(hover, held), Difference(held, later), Difference(rest, thrown), Difference(rest, back) };
+        Console.WriteLine("Titre {0} : survol {1}, maintien {2}, encore animé {3}, relâché {4}, retour {5} pixels changés", scene,
+            changes[0], changes[1], changes[2], changes[3], changes[4]);
+        for (int i = 0; i < 4; i++) if (changes[i] < 60) throw new Exception("Title did not react: " + scene + "/" + i);
+        if (changes[4] > 12) throw new Exception("Title did not settle: " + scene);
+        await RequireRest(web, scene);
+    }
+
+    // Counts the frames really drawn while the pointer is held on the title.
+    private static async Task RequireSmooth(dynamic web, int scene)
+    {
+        await CountFrames(web);
+        var elapsed = Stopwatch.StartNew();
+        await Task.Delay(1500);
+        double frames = Double.Parse((string)await web.ExecuteScriptAsync("window.restFrames")) / elapsed.Elapsed.TotalSeconds;
+        Console.WriteLine("Titre {0} : {1:F0} images par seconde", scene, frames);
+        // The target is 60. The margin covers a busy computer, and still excludes the old 24.
+        if (frames < 45) throw new Exception("Title is not smooth: " + scene);
+    }
+
+    private static async Task CountFrames(dynamic web)
+    {
+        await web.ExecuteScriptAsync("window.restFrames=0; if(!window.restRAF){window.restRAF=window.requestAnimationFrame; window.requestAnimationFrame=fn=>{window.restFrames++; return window.restRAF(fn)}}");
+    }
+
+    // These titles have no time limit, so they must stop asking for frames on their own.
+    private static async Task RequireRest(dynamic web, int scene)
+    {
+        await CountFrames(web);
+        await Task.Delay(1200);
+        string frames = await web.ExecuteScriptAsync("window.restFrames");
+        Console.WriteLine("Titre {0} au repos : {1} image demandée en 1,2 s", scene, frames);
+        if (frames != "0") throw new Exception("Title still running at rest: " + scene);
+    }
+
+    private static int Difference(int[] first, int[] second)
+    {
+        int count = 0;
+        for (int i = 0; i < Math.Min(first.Length, second.Length); i++)
+            if (Math.Abs((first[i] >> 24 & 255) - (second[i] >> 24 & 255)) > 24 || Math.Abs((first[i] >> 8 & 255) - (second[i] >> 8 & 255)) > 24) count++;
+        return count;
+    }
+
+    private static async Task<int[]> Pixels(dynamic web, string name)
+    {
+        using (var stream = new MemoryStream())
+        {
+            dynamic core = web.CoreWebView2;
+            var format = core.GetType().Assembly.GetType("Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat");
+            await core.CapturePreviewAsync((dynamic)Enum.Parse(format, "Png"), stream);
+            // Optional, to look at the titles: folder that receives every step.
+            string shots = Environment.GetEnvironmentVariable("VCM_TITLE_SHOTS");
+            if (!String.IsNullOrEmpty(shots)) File.WriteAllBytes(Path.Combine(shots, name + ".png"), stream.ToArray());
+            stream.Position = 0;
+            using (var image = new System.Drawing.Bitmap(stream))
+            {
+                var pixels = new int[image.Width * image.Height];
+                for (int y = 0; y < image.Height; y++)
+                    for (int x = 0; x < image.Width; x++) pixels[y * image.Width + x] = image.GetPixel(x, y).ToArgb();
+                return pixels;
+            }
+        }
+    }
+
+    // First opaque, bright pixel of each column (-1 when empty): the outline of the letters, without their shadow.
+    private static async Task<int[]> LetterTops(dynamic web)
+    {
+        using (var stream = new MemoryStream())
+        {
+            dynamic core = web.CoreWebView2;
+            var format = core.GetType().Assembly.GetType("Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat");
+            await core.CapturePreviewAsync((dynamic)Enum.Parse(format, "Png"), stream);
+            stream.Position = 0;
+            using (var image = new System.Drawing.Bitmap(stream))
+            {
+                var tops = new int[image.Width];
+                for (int x = 0; x < image.Width; x++)
+                {
+                    tops[x] = -1;
+                    for (int y = 0; y < image.Height; y++)
+                    {
+                        var pixel = image.GetPixel(x, y);
+                        if (pixel.A < 160 || Math.Max(pixel.R, pixel.B) < 60) continue;
+                        tops[x] = y;
+                        break;
+                    }
+                }
+                return tops;
+            }
+        }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -30,7 +192,7 @@ internal static class EffectsTest
                 var set = type.GetMethod("SetEffect");
                 bool titles = args.Length > 1 && args[1] == "--titles";
                 if (titles) { window.Width=225; window.Height=95; }
-                foreach (int scene in titles ? new[] {6,7,8,9,10,11} : new[] {3,1,2,4,5,8,9,7})
+                foreach (int scene in titles ? new[] {6,7,8,9,10,11} : new[] {3,1,2,4,8,9,7})
                 {
                     if(titles) type.GetMethod("SetTitle",flags).Invoke(surface,new object[]{scene-6,"Vencord",24,Colors.HotPink});
                     else set.Invoke(surface, new object[] {scene, 0, Colors.HotPink});
@@ -76,6 +238,8 @@ internal static class EffectsTest
                             if(scene==3 && args.Length>1) bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
                         }
                     }
+                    if (titles && scene == 11) await PullLetter(type, surface, web);
+                    if (titles && scene != 11) await PlayWithTitle(type, surface, web, scene);
                     if(scene==3)
                     {
                         var bitmap = new RenderTargetBitmap((int)surface.ActualWidth, (int)surface.ActualHeight, 96, 96, PixelFormats.Pbgra32);

@@ -66,45 +66,6 @@ internal sealed partial class Launcher
         AnimatePage(previous, page, View<FrameworkElement>(page == "Home" ? "ConsoleView" : page + "View"));
     }
 
-    private bool Confirm(string message)
-    {
-        return Ask(message, "Proceed", null, "GoBack") == "Proceed";
-    }
-
-    private string Ask(string message, string primary, string secondary, string cancel)
-    {
-        var dialog = new Window
-        {
-            Title = window.Title, Owner = window, FlowDirection = window.FlowDirection, Language = window.Language,
-            Width = Math.Min(505, window.Width - 24), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            WindowStyle = WindowStyle.ToolWindow, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, FontSize = window.FontSize
-        };
-        dialog.Resources.MergedDictionaries.Add(window.Resources);
-        dialog.Background = (Brush)window.Resources["Base"];
-        dialog.Foreground = (Brush)window.Resources["Text"];
-        var body = new StackPanel { Margin = new Thickness(18) };
-        body.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 15) });
-        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        string result = cancel;
-        foreach (string key in new[] { primary, secondary, cancel })
-        {
-            if (key == null) continue;
-            var button = new Button
-            {
-                Content = T(key), Margin = new Thickness(4), IsCancel = key == cancel,
-                Style = (Style)window.Resources["Pill"]
-            };
-            button.Click += (s, e) => { result = key; dialog.DialogResult = key != cancel; };
-            buttons.Children.Add(button);
-            ObserveControl(button);
-            if (key == cancel) dialog.Loaded += (s, e) => button.Focus();
-        }
-        body.Children.Add(buttons);
-        dialog.Content = body;
-        dialog.ShowDialog();
-        return result;
-    }
-
     private void CopyText(string value, string control)
     {
         if (value.Length == 0) return;

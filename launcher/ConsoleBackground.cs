@@ -129,7 +129,7 @@ internal sealed partial class Launcher
             sceneBrightness[consoleBackground] = 100;
             UpdateConsoleBackground(true);
         };
-        InitializeWordmark(View<WrapPanel>("WordmarkSettings"));
+        InitializeWordmark();
     }
 
     private void ScrollSceneSettings(object sender, MouseWheelEventArgs e)
@@ -139,13 +139,32 @@ internal sealed partial class Launcher
         scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 3.0);
     }
 
-    private void AttachConsoleBackdrop(Grid host, ConsoleBackdrop art)
+    // keepPointer follows a drag outside the host. Only for hosts without controls of their own.
+    private void AttachConsoleBackdrop(Grid host, ConsoleBackdrop art, bool keepPointer = false)
     {
         host.Children.Insert(0, art);
-        host.MouseMove += (s, e) => art.Pointer("pointermove", e.GetPosition(host));
+        bool held = false;
+        // Positions are read on the effect itself: it can be larger than its host, and is never mirrored.
+        host.MouseMove += (s, e) => art.Pointer("pointermove", e.GetPosition(art));
         host.MouseLeave += (s, e) => art.Pointer("pointerleave", new Point(-1, -1));
-        host.PreviewMouseLeftButtonDown += (s, e) => art.Pointer("pointerdown", e.GetPosition(host));
-        host.PreviewMouseLeftButtonUp += (s, e) => art.Pointer("pointerup", e.GetPosition(host));
+        host.PreviewMouseLeftButtonDown += (s, e) =>
+        {
+            art.Pointer("pointerdown", e.GetPosition(art));
+            held = keepPointer && host.CaptureMouse();
+        };
+        host.PreviewMouseLeftButtonUp += (s, e) =>
+        {
+            art.Pointer("pointerup", e.GetPosition(art));
+            if (!held) return;
+            held = false;
+            host.ReleaseMouseCapture();
+        };
+        host.LostMouseCapture += (s, e) =>
+        {
+            if (!held) return;
+            held = false;
+            art.Pointer("pointerup", System.Windows.Input.Mouse.GetPosition(art));
+        };
     }
     private void TranslateConsoleBackground()
     {
@@ -219,22 +238,12 @@ internal sealed partial class Launcher
     private void PickConsoleColor()
     {
         if (consoleBackground == 0) return;
-        Color? color = SelectDisplayColor(consoleColors[consoleBackground]);
-        if (!color.HasValue) return;
-        consoleColors[consoleBackground] = color.Value;
-        UpdateConsoleBackground(true);
-    }
-
-    private Color? SelectDisplayColor(Color color)
-    {
-        using (var picker = new System.Windows.Forms.ColorDialog
+        int scene = consoleBackground;
+        colorPicker.Open(consoleColorButton, T("ConsoleBackgroundColor"), consoleColors[scene], color =>
         {
-            FullOpen = true, Color = System.Drawing.Color.FromArgb(color.R, color.G, color.B)
-        })
-        {
-            var owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            if (picker.ShowDialog(new FolderOwner(owner)) != System.Windows.Forms.DialogResult.OK) return null;
-            return Color.FromRgb(picker.Color.R, picker.Color.G, picker.Color.B);
-        }
+            if (scene != consoleBackground) return;
+            consoleColors[scene] = color;
+            UpdateConsoleBackground(false);
+        }, SavePreferences);
     }
 }

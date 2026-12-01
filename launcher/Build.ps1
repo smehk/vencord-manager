@@ -21,7 +21,7 @@ $compiled = Join-Path $scratch 'Vencord Manager.exe'
 Push-Location -LiteralPath $scratch
 try {
     & "$framework\csc.exe" /nologo /target:winexe /optimize+ "/out:$compiled" `
-        "/reference:$framework\System.Xaml.dll" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll @references `
+        "/reference:$framework\System.Xaml.dll" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Web.Extensions.dll @references `
         "/win32icon:$PSScriptRoot\Launcher.ico" "/resource:$PSScriptRoot\Launcher.png,Launcher.png" `
         "/resource:$PSScriptRoot\Launcher.xaml,Launcher.xaml" @effectResources @sources
     if ($LASTEXITCODE -ne 0) { throw 'La compilation de Vencord.exe a échoué.' }

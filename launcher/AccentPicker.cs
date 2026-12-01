@@ -25,12 +25,12 @@ internal sealed partial class Launcher
         return useSilverAccent ? ParseColor("#E4E4E7") : customAccent;
     }
 
-    private static string AccentHex(Color color)
+    internal static string AccentHex(Color color)
     {
         return String.Format(CultureInfo.InvariantCulture, "#{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B);
     }
 
-    private static bool TryAccentHex(string value, out Color color)
+    internal static bool TryAccentHex(string value, out Color color)
     {
         string digits = value.Trim();
         if (digits.StartsWith("#", StringComparison.Ordinal)) digits = digits.Substring(1);

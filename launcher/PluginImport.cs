@@ -1,54 +1,175 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
+using System.Windows.Threading;
 
 internal sealed partial class Launcher
 {
-    private bool importingPlugins;
+    private bool importingPlugins, dropFolderShown, receivingDrop, readingPlugins;
+    private readonly FolderArt dropFolder = new FolderArt();
+    private readonly DispatcherTimer dropLeave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
 
     private void InitializePluginImport()
     {
-        var view = View<DockPanel>("PluginsView");
-        view.PreviewDragOver += (sender, e) =>
+        View<ContentControl>("DropFolder").Content = dropFolder;
+        var surface = View<Grid>("Root");
+        surface.AllowDrop = true;
+        DragEventHandler over = (sender, e) =>
         {
-            e.Effects = !busy && e.Data.GetDataPresent(DataFormats.FileDrop)
-                ? e.AllowedEffects & DragDropEffects.Copy : DragDropEffects.None;
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            e.Effects = CanReceiveDrop() ? e.AllowedEffects & DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
+            if (e.Effects != DragDropEffects.None) ShowDropFolder();
         };
-        view.PreviewDrop += async (sender, e) =>
+        surface.PreviewDragEnter += over;
+        surface.PreviewDragOver += over;
+        // Text can still be dropped into the text fields, which handle it first.
+        surface.DragOver += (sender, e) => { e.Effects = DragDropEffects.None; e.Handled = true; };
+        // Crossing from one control to another also raises DragLeave: only a pause means the file left the window.
+        surface.PreviewDragLeave += (sender, e) => { if (dropFolderShown) { dropLeave.Stop(); dropLeave.Start(); } };
+        dropLeave.Tick += (sender, e) => HideDropFolder();
+        surface.PreviewDrop += (sender, e) =>
         {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             e.Handled = true;
             var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (!busy && paths != null) await ImportPlugins(paths);
+            if (!CanReceiveDrop() || paths == null || paths.Length == 0)
+            {
+                e.Effects = DragDropEffects.None;
+                HideDropFolder();
+                return;
+            }
+            e.Effects = e.AllowedEffects & DragDropEffects.Copy;
+            // Explorer keeps its drag cursor until this handler returns, so the question is asked afterwards.
+            receivingDrop = true;
+            dropLeave.Stop();
+            window.Dispatcher.BeginInvoke(new Action(async () => await ReceiveDrop(paths)), DispatcherPriority.Background);
         };
         View<Button>("ImportPlugin").Click += async (sender, e) => await BrowsePlugins();
     }
 
+    private bool CanReceiveDrop()
+    {
+        return !busy && !receivingDrop && !readingPlugins && openDialogs == 0 && !UpdatePageOpen;
+    }
+
+    private void ShowDropFolder()
+    {
+        dropLeave.Stop();
+        if (dropFolderShown) return;
+        dropFolderShown = true;
+        View<TextBlock>("DropTitle").Text = T("DropTitle");
+        FadeLayer("DropOverlay", true, 160);
+        dropFolder.Animate(true);
+    }
+
+    private void HideDropFolder()
+    {
+        dropLeave.Stop();
+        if (!dropFolderShown) return;
+        dropFolderShown = false;
+        dropFolder.Animate(false);
+        FadeLayer("DropOverlay", false, FolderArt.Duration);
+    }
+
+    private async Task ReceiveDrop(string[] paths)
+    {
+        try
+        {
+            window.Activate();
+            if (dropFolderShown)
+            {
+                // Let the folder close on its new content before it fades.
+                dropFolder.Animate(false);
+                if (SystemParameters.ClientAreaAnimation) await Task.Delay(FolderArt.Duration + 160);
+                dropFolderShown = false;
+                FadeLayer("DropOverlay", false, 160);
+            }
+        }
+        finally { receivingDrop = false; }
+        if (busy) return;
+        Navigate("Plugins");
+        await ImportPlugins(paths);
+        ShowUpdateWhenIdle();
+    }
+
     private async Task BrowsePlugins()
     {
-        var picker = new OpenFileDialog
+        if (!CanReceiveDrop()) return;
+        string folder;
+        openDialogs++;
+        try
         {
-            Title = T("PluginImportFiles"),
-            Filter = T("PluginImportFiles") + "|*.ts;*.tsx;*.js;*.jsx",
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(window) == true) await ImportPlugins(picker.FileNames);
+            folder = FolderPicker.Show(new System.Windows.Interop.WindowInteropHelper(window).Handle, T("PluginPickFolder"), T("PluginImportAdd"));
+        }
+        finally { openDialogs--; }
+        if (folder != null) await ImportPlugins(new[] { folder });
+        ShowUpdateWhenIdle();
     }
 
     private async Task ImportPlugins(string[] paths)
     {
-        if (busy || paths.Length == 0) return;
+        if (busy || readingPlugins || paths.Length == 0) return;
         if (!HasPackage() || !Directory.Exists(Path.Combine(repo, "src"))) { ReportNotice("MissingRepo"); return; }
 
         string root = Path.Combine(repo, "src", "userplugins");
-        string names = String.Join(", ", paths.Take(6).Select(Path.GetFileName));
-        if (paths.Length > 6) names += "…";
-        if (!Confirm(String.Format(T("PluginImportConfirm"), paths.Length, names, root))) return;
+        // Archives are opened here, outside Vencord, until the user has confirmed.
+        string workspace = Path.Combine(Path.GetTempPath(), "vcm-import-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            PluginSelection selection;
+            readingPlugins = true;
+            UpdateControls();
+            ShowImportNotice("PluginImportReading");
+            try
+            {
+                selection = await Task.Run(() =>
+                {
+                    Directory.CreateDirectory(workspace);
+                    return InspectPlugins(paths, root, workspace);
+                });
+            }
+            catch (Exception error)
+            {
+                if (!IsFileError(error)) throw;
+                ReportNotice("PluginImportFailed", error.Message);
+                return;
+            }
+            finally
+            {
+                readingPlugins = false;
+                UpdateControls();
+            }
+            ShowImportNotice(null);
+            if (selection.Plugins.Count == 0) ShowImportIssues(selection);
+            else if (ConfirmImport(selection)) await CopyPlugins(selection);
+        }
+        finally
+        {
+            var cleanup = Task.Run(() => DeleteImportFolder(workspace));
+        }
+    }
+
+    private void ShowImportNotice(string key)
+    {
+        noticeKey = key;
+        noticeDetail = null;
+        UpdateNotice();
+    }
+
+    private static void DeleteImportFolder(string folder)
+    {
+        // Anything still locked is removed by RemoveStaleFolders at a later launch.
+        try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private async Task CopyPlugins(PluginSelection selection)
+    {
         if (busy) return;
         var exclusive = AcquireOperationLock();
         if (exclusive == null) return;
@@ -60,18 +181,18 @@ internal sealed partial class Launcher
         string failed = null;
         using (exclusive)
         {
-            foreach (string path in paths)
+            foreach (var plugin in selection.Plugins)
             {
+                var current = plugin;
                 try
                 {
-                    await Task.Run(() => CopyPlugin(path, root));
+                    await Task.Run(() => CopyPlugin(current, selection.Root));
                     copied++;
                 }
                 catch (Exception error)
                 {
-                    if (!(error is IOException || error is UnauthorizedAccessException || error is ArgumentException ||
-                        error is NotSupportedException || error is System.Security.SecurityException)) throw;
-                    failed = Path.GetFileName(path);
+                    if (!IsFileError(error)) throw;
+                    failed = current.Name;
                     break;
                 }
             }
@@ -80,46 +201,24 @@ internal sealed partial class Launcher
         UpdateControls();
         RefreshPlugins();
         ReportNotice(failed == null ? "PluginImportDone" : "PluginImportFailed",
-            (failed == null ? "" : failed + " · ") + copied + "/" + paths.Length);
+            (failed == null ? "" : failed + " · ") + copied + "/" + selection.Plugins.Count);
         if (closeAfterTask) QueueClose();
     }
 
-    private static void CopyPlugin(string path, string root)
+    private static void CopyPlugin(PluginCandidate plugin, string root)
     {
-        string source = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string name = Path.GetFileName(source);
-        bool folder = Directory.Exists(source);
-        string entryFile = folder
-            ? new[] { "index.ts", "index.tsx", "index.js", "index.jsx" }.Select(entry => Path.Combine(source, entry)).FirstOrDefault(File.Exists)
-            : source;
-        if (String.IsNullOrEmpty(name) || name.StartsWith(".") || name.StartsWith("_") ||
-            name.Equals("index.ts", StringComparison.OrdinalIgnoreCase) ||
-            root.Equals(source, StringComparison.OrdinalIgnoreCase) ||
-            root.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-            entryFile == null || (!folder && !Regex.IsMatch(name, @"(?<!\.d)\.(?:tsx?|jsx?)$", RegexOptions.IgnoreCase)))
-            throw new IOException();
-
-        using (var reader = new StreamReader(entryFile, true))
-        {
-            var buffer = new char[128 * 1024];
-            int read = reader.ReadBlock(buffer, 0, buffer.Length);
-            if (!Regex.IsMatch(new string(buffer, 0, read), @"\bdefinePlugin\s*\(\s*\{")) throw new IOException();
-        }
-
         Directory.CreateDirectory(root);
-        string destination = Path.Combine(root, name);
-        string archived = Path.Combine(root, DisabledPrefix + name);
-        if (File.Exists(destination) || Directory.Exists(destination) || File.Exists(archived) || Directory.Exists(archived))
-            throw new IOException();
+        if (PluginExists(root, plugin.Name)) throw new IOException();
+        string destination = Path.Combine(root, plugin.Name);
 
         // Stage outside the plugin inventory and publish only a complete copy.
         string staging = Path.Combine(Path.GetDirectoryName(root), ".vcm-import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
-        string temporary = Path.Combine(staging, name);
+        string temporary = Path.Combine(staging, plugin.Name);
         try
         {
-            CopyPluginItem(source, temporary);
-            if (folder) Directory.Move(temporary, destination);
+            CopyPluginItem(plugin.Source, temporary);
+            if (Directory.Exists(temporary)) Directory.Move(temporary, destination);
             else File.Move(temporary, destination);
         }
         finally
