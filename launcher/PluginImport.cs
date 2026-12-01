@@ -62,7 +62,7 @@ internal sealed partial class Launcher
         if (dropFolderShown) return;
         dropFolderShown = true;
         View<TextBlock>("DropTitle").Text = T("DropTitle");
-        FadeLayer("DropOverlay", true, 160);
+        FadeLayer("DropOverlay", true, QuickMotion);
         dropFolder.Animate(true);
     }
 
@@ -86,7 +86,7 @@ internal sealed partial class Launcher
                 dropFolder.Animate(false);
                 if (SystemParameters.ClientAreaAnimation) await Task.Delay(FolderArt.Duration + 160);
                 dropFolderShown = false;
-                FadeLayer("DropOverlay", false, 160);
+                FadeLayer("DropOverlay", false, QuickMotion);
             }
         }
         finally { receivingDrop = false; }

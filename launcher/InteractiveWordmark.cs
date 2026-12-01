@@ -37,14 +37,7 @@ internal sealed partial class Launcher
             TitleTint(), color => { wordmarkColor = color; ApplyWordmarkColor(); }, SavePreferences);
         View<Button>("TitleColorReset").Click += (s, e) => ChooseTitleColor(null);
         foreach (string value in TitleSwatchColors)
-        {
-            Color tint = ParseColor(value);
-            var swatch = new Button { Width = 30, Height = 30, MinHeight = 30, Padding = new Thickness(0), Style = (Style)window.Resources["Round"],
-                Content = new System.Windows.Shapes.Ellipse { Width = 20, Height = 20, Fill = new SolidColorBrush(tint), StrokeThickness = 0 }, ToolTip = value };
-            AutomationProperties.SetName(swatch, value);
-            swatch.Click += (s, e) => ChooseTitleColor(tint);
-            View<WrapPanel>("TitleSwatches").Children.Add(swatch);
-        }
+            AddSwatch("TitleSwatches", ParseColor(value), color => ChooseTitleColor(color));
         ApplyWordmarkColor();
         var preview = View<Grid>("TitlePreview");
         titlePreview = new ConsoleBackdrop();
@@ -73,6 +66,9 @@ internal sealed partial class Launcher
         View<TextBlock>("TitleHeading").Text=T("DisplayTitle");
         View<TextBox>("TitleInput").Tag=T("TitlePlaceholder");
         System.Windows.Automation.AutomationProperties.SetName(View<TextBox>("TitleInput"),T("DisplayTitle"));
+        AutomationProperties.SetName(View<ComboBox>("TitleMode"), T("DisplayTitle"));
+        AutomationProperties.SetName(View<ComboBox>("TitleStyle"), T("TitleStyle"));
+        AutomationProperties.SetName(View<Slider>("TitleSize"), T("TitleSize"));
         View<ComboBox>("TitleMode").ItemsSource=T("TitleModes").Split('|');
         View<ComboBox>("TitleMode").SelectedIndex=titleCustom?1:0;
         syncingTitle=false;
@@ -103,15 +99,7 @@ internal sealed partial class Launcher
         View<Border>("TitleColorChip").Background = new SolidColorBrush(TitleTint());
         View<TextBlock>("TitleColorHex").Text = AccentHex(TitleTint());
         View<Button>("TitleColorReset").IsEnabled = wordmarkColor.HasValue;
-        foreach (Button swatch in View<WrapPanel>("TitleSwatches").Children)
-        {
-            var dot = (System.Windows.Shapes.Ellipse)swatch.Content;
-            bool selected = wordmarkColor.HasValue && ((SolidColorBrush)dot.Fill).Color == wordmarkColor.Value;
-            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
-            dot.StrokeThickness = selected ? 2.5 : 0;
-            dot.Width = dot.Height = selected ? 25 : 20;
-            AutomationProperties.SetItemStatus(swatch, selected ? T("AccentActive") : "");
-        }
+        MarkSwatches("TitleSwatches", wordmarkColor);
         RefreshTitleEffect();
     }
 

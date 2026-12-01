@@ -20,7 +20,7 @@ internal sealed partial class Launcher
     private readonly Dictionary<string, Edition> editions = new Dictionary<string, Edition>();
     private string selectedEdition, pluginInventoryNotice;
     private bool renderingTargets, hasRenderedTargets;
-    private double sidebarWidth = 295;
+    private double sidebarWidth = 296;
 
     private sealed class Edition
     {
@@ -106,33 +106,25 @@ internal sealed partial class Launcher
 
     private void BrowseRepo()
     {
-        using (var picker = new System.Windows.Forms.FolderBrowserDialog
-        {
-            Description = T("FolderTitle"),
-            SelectedPath = Directory.Exists(repo) ? repo : profile,
-            ShowNewFolderButton = false
-        })
-        {
-            var owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            if (picker.ShowDialog(new FolderOwner(owner)) != System.Windows.Forms.DialogResult.OK) return;
-            ChangeRepo(picker.SelectedPath);
-        }
-    }
-
-    private sealed class FolderOwner : System.Windows.Forms.IWin32Window
-    {
-        public IntPtr Handle { get; private set; }
-        public FolderOwner(IntPtr handle) { Handle = handle; }
+        string selected;
+        openDialogs++;
+        try { selected = FolderPicker.Show(new System.Windows.Interop.WindowInteropHelper(window).Handle, T("FolderTitle"), T("Proceed")); }
+        finally { openDialogs--; }
+        if (selected != null) ChangeRepo(selected);
     }
 
     private void ChangeRepo(string selected)
     {
         selected = FullLocalPath(selected);
         if (selected == null) { ReportNotice("LocalDrive"); return; }
+        selected = FindVencordFolder(selected) ?? selected;
         string previous = repo;
         repo = selected;
         ReadRepoMetadata();
-        if ((!repoValid || !repoGit) && !Confirm(T("FolderQuestion") + "\n\n" + selected))
+        bool empty = IsEmptyFolder(selected);
+        bool refused = !repoValid && !repoGit && !empty;
+        if (refused) Ask(T("FolderWrong") + "\n\n" + T("FolderWrongInfo"), null, null, "PluginIssueClose");
+        if (refused || ((!repoValid || !repoGit) && !Confirm(T(empty ? "FolderEmpty" : "FolderQuestion") + "\n\n" + selected)))
         {
             repo = previous;
             ReadRepoMetadata();
@@ -205,14 +197,15 @@ internal sealed partial class Launcher
             string state = T(edition == null ? "NotDetected" : !installed ? "Detected" :
                 edition.Patcher == null ? "CheckInstall" : !edition.PatcherExists ? "MissingBuild" :
                 String.Equals(expected, edition.Patcher, StringComparison.OrdinalIgnoreCase) ? "Installed" : "OtherBuild");
-            var row = new DockPanel();
-            var badge = new TextBlock { Text = state, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
-                MaxWidth = 135, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = state };
+            // The name keeps the width it needs and the state wraps in what is left.
+            var row = new Grid();
+            for (int column = 0; column < 3; column++)
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = column == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            var badge = new TextBlock { Text = state, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap };
             badge.SetResourceReference(TextBlock.ForegroundProperty, installed ? edition.PatcherExists ? "Good" : "Warning" : "Muted");
-            var badgeBorder = new Border { Child = badge, CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 1, 7, 1) };
-            badgeBorder.SetResourceReference(Border.BackgroundProperty, "Control");
-            DockPanel.SetDock(badgeBorder, Dock.Right);
-            row.Children.Add(badgeBorder);
+            Grid.SetColumn(badge, 2);
+            row.Children.Add(badge);
             bool dev = entry[0] == "Dev";
             var icon = new ActionIcon(IconKind.Discord, 22, new SolidColorBrush(ParseColor(entry[2])))
             {
@@ -220,12 +213,14 @@ internal sealed partial class Launcher
             };
             var iconBadge = new Border
             {
-                Width = 24, Height = 24, Margin = new Thickness(0, 0, 7, 0), CornerRadius = new CornerRadius(6),
+                Width = 24, Height = 24, Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center, Child = icon
             };
             if (dev) icon.SetResourceReference(ActionIcon.InkProperty, "DevInk");
             row.Children.Add(iconBadge);
-            row.Children.Add(new TextBlock { Text = entry[0], VerticalAlignment = VerticalAlignment.Center });
+            var label = new TextBlock { Text = entry[0], VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(label, 1);
+            row.Children.Add(label);
             var item = new ListBoxItem { Content = row, Uid = entry[0], Tag = edition, IsEnabled = edition != null };
             WireActionIcon(item, icon);
             if (edition != null) item.ToolTip = edition.Folder + (edition.Patcher == null ? "" : "\n" + edition.Patcher);
@@ -385,7 +380,7 @@ internal sealed partial class Launcher
 
     private void AddPlugin(string entry, string name)
     {
-        var card = new Border { Style = (Style)window.Resources["Card"], Margin = new Thickness(0, 0, 8, 8) };
+        var card = new Border { Style = (Style)window.Resources["Card"], Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(16, 8, 8, 8) };
         var detail = new StackPanel();
         detail.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 42, ToolTip = name });
@@ -394,6 +389,14 @@ internal sealed partial class Launcher
         var reveal = PluginFolderButton(name, entry);
         DockPanel.SetDock(reveal, Dock.Right);
         row.Children.Add(reveal);
+        if (System.IO.Path.GetFileName(entry).StartsWith(DisabledPrefix, StringComparison.Ordinal))
+        {
+            var reactivate = ReactivateButton(entry);
+            DockPanel.SetDock(reactivate, Dock.Right);
+            row.Children.Add(reactivate);
+            var state = DialogText(T("PluginAside"), 12, "Muted");
+            detail.Children.Add(state);
+        }
         row.Children.Add(detail);
         card.Child = row;
         View<ItemsControl>("PluginList").Items.Add(card);

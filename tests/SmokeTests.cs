@@ -71,9 +71,18 @@ internal sealed class SmokeTests
                 "La fenêtre WPF s’ouvre.");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
             TestSceneSettings();
+            TestWindowSize();
+            TestPaintedControls();
+            TestKeyboardStops();
+            TestTextFits();
+            TestDialogTextFits();
+            TestEveryMessage();
+            TestNoticeColors();
             TestTitleColor();
             TestDroppedPlugin();
             TestPluginSources();
+            TestRecovery();
+            TestErrorHelp();
             TestUpdatePage();
             var list = (ListBox)window.FindName("Targets");
             var row = (ListBoxItem)list.Items[0];
@@ -116,6 +125,291 @@ internal sealed class SmokeTests
         choice.SelectedIndex = original;
         window.Width = 1120;
         Call("Navigate", "Home");
+    }
+
+    private void TestWindowSize()
+    {
+        double width = window.Width, height = window.Height;
+        window.Width = 900;
+        window.Height = 600;
+        foreach (string page in new[] { "Plugins", "Settings", "Home" }) { Call("Navigate", page); Pump(700); }
+        // What an effect raises when it is created.
+        var host = (UIElement)window.FindName("WordmarkHost");
+        host.RaiseEvent((RoutedEventArgs)Activator.CreateInstance(typeof(DpiChangedEventArgs),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null,
+            new object[] { new DpiScale(1, 1), new DpiScale(1.5, 1.5), Window.DpiChangedEvent, host }, null));
+        Pump(300);
+        Require(Math.Abs(window.ActualWidth - 900) < 2 && Math.Abs(window.ActualHeight - 600) < 2, "La fenêtre garde la taille choisie en changeant de page.");
+        window.Width = width;
+        window.Height = height;
+        Pump(200);
+
+        // What Windows looks at before letting the mouse or a shortcut resize a window.
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        int style = GetWindowLong(handle, -16);
+        Require((style & 0x00040000) == 0 && (style & 0x00010000) == 0 && (style & 0x00020000) != 0,
+            "La fenêtre se réduit, mais ne se redimensionne pas et ne s’agrandit pas.");
+        GetWindowRect(handle, out bounds);
+        var edges = new[] { new[] { bounds.Left + 1, (bounds.Top + bounds.Bottom) / 2 }, new[] { bounds.Right - 2, (bounds.Top + bounds.Bottom) / 2 },
+            new[] { (bounds.Left + bounds.Right) / 2, bounds.Top + 1 }, new[] { (bounds.Left + bounds.Right) / 2, bounds.Bottom - 2 }, new[] { bounds.Right - 2, bounds.Bottom - 2 } };
+        foreach (var edge in edges)
+        {
+            int hit = SendMessage(handle, 0x0084, IntPtr.Zero, new IntPtr((edge[1] << 16) | (edge[0] & 0xFFFF))).ToInt32();
+            Require(hit < 10 || hit > 17, "Aucun bord ne sert à redimensionner la fenêtre (" + hit + ").");
+        }
+        SendMessage(handle, 0x00A3, new IntPtr(2), new IntPtr(((bounds.Top + 15) << 16) | (((bounds.Left + bounds.Right) / 2) & 0xFFFF)));
+        Pump(300);
+        Require(window.WindowState == WindowState.Normal && Math.Abs(window.ActualWidth - width) < 2 && Math.Abs(window.ActualHeight - height) < 2,
+            "Un double-clic sur la barre du haut ne change pas la taille.");
+    }
+
+    private Bounds bounds;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Bounds { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr handle, int index);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr handle, out Bounds bounds);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr handle, int message, IntPtr wide, IntPtr extra);
+
+    private void TestPaintedControls()
+    {
+        Call("Navigate", "Settings");
+        var tabs = (ListBox)window.FindName("CategoryFilter");
+        foreach (int tab in new[] { 1, 2 })
+        {
+            tabs.SelectedIndex = tab;
+            Pump(300);
+            foreach (string name in tab == 1 ? new[] { "TitleColorButton", "TitleColorReset" } : new[] { "SetupAll", "CheckTools", "LegacyEncoding" })
+            {
+                var control = (Control)window.FindName(name);
+                var face = (Border)control.Template.FindName(name == "LegacyEncoding" ? "Track" : "Face", control);
+                var color = ((System.Windows.Media.SolidColorBrush)face.Background).Color;
+                Require(color.A == 255 && color != ((System.Windows.Media.SolidColorBrush)window.Resources["Control"]).Color,
+                    "Visible sur sa carte sans passer la souris : " + name);
+            }
+        }
+        tabs.SelectedIndex = 0;
+        Call("Navigate", "Home");
+    }
+
+    private void TestKeyboardStops()
+    {
+        Call("Navigate", "Settings");
+        ((ListBox)window.FindName("CategoryFilter")).SelectedIndex = 1;
+        Pump(300);
+        foreach (string name in new[] { "WordmarkHost", "ApplyIcon", "CommandIcon", "ImportPluginIcon", "PluginList" })
+            Require(!((UIElement)window.FindName(name)).Focusable, "La touche Tab ignore l'élément décoratif : " + name);
+        foreach (string name in new[] { "AccentSlider", "TitleSize", "SceneBrightness" })
+        {
+            var slider = (Slider)window.FindName(name);
+            var track = (System.Windows.Controls.Primitives.Track)slider.Template.FindName("PART_Track", slider);
+            Require(track == null || (!track.DecreaseRepeatButton.Focusable && !track.IncreaseRepeatButton.Focusable),
+                "Un curseur compte pour un seul arrêt de la touche Tab : " + name);
+        }
+        foreach (string name in new[] { "Install", "SelfUpdate", "Pull", "TitleMode", "TitleStyle", "TitleSize" })
+            Require(System.Windows.Automation.AutomationProperties.GetName((DependencyObject)window.FindName(name)).Length > 0,
+                "Nom lisible par un lecteur d'écran : " + name);
+        ((ListBox)window.FindName("CategoryFilter")).SelectedIndex = 0;
+        Call("Navigate", "Home");
+    }
+
+    private void TestTextFits()
+    {
+        double width = window.Width, height = window.Height;
+        var side = (ScrollViewer)((Border)window.FindName("ConsoleSidebar")).Child;
+        var tabs = (ListBox)window.FindName("CategoryFilter");
+        var content = (FrameworkElement)window.FindName("Root");
+        var problems = new System.Collections.Generic.List<string>();
+        var sizes = new[] { new Size(650, 450), new Size(1120, 735), new Size(1500, 900) };
+        foreach (var expander in Descendants(window).OfType<Expander>().ToArray()) expander.IsExpanded = true;
+        int screens = 0;
+        foreach (var size in sizes)
+        {
+            window.Width = size.Width;
+            window.Height = size.Height;
+            foreach (string language in new[] { "fr", "en", "tr", "ar" })
+            {
+                Set("language", language);
+                Call("Translate");
+                Call("RefreshWorkspaceLabels");
+                foreach (string page in new[] { "Home", "Plugins", "Settings0", "Settings1", "Settings2", "Update" })
+                {
+                    if (page == "Update")
+                    {
+                        Set("availableUpdate", Call("ReadRelease", "{\"tag_name\":\"v9.0.0\",\"body\":\"## Notes\\r\\n- Note\",\"assets\":[{\"name\":\"VencordManager.exe\",\"size\":2587136,\"digest\":\"sha256:" + new string('a', 64) + "\",\"browser_download_url\":\"https://github.com/smehk/vencord-manager-downloads/releases/download/v9.0.0/VencordManager.exe\"}]}"));
+                        Call("ShowUpdatePage");
+                    }
+                    else Call("Navigate", page.StartsWith("Settings") ? "Settings" : page);
+                    if (page.StartsWith("Settings")) tabs.SelectedIndex = page[8] - '0';
+                    Pump(page == "Home" || page == "Update" ? 500 : 200);
+                    foreach (var expander in Descendants(window).OfType<Expander>().ToArray()) expander.IsExpanded = true;
+                    // Paths are the only texts shortened on purpose.
+                    foreach (string problem in TextFit.Problems(content).Where(found => !found.StartsWith("raccourci : RepoPath") && !found.StartsWith("raccourci : SettingsPath")))
+                        problems.Add(size.Width + " " + language + " " + page + " " + problem);
+                    screens++;
+                    if (page != "Update") continue;
+                    Call("LeaveUpdatePage");
+                    Set("availableUpdate", null);
+                    Call("TranslateAppUpdates");
+                    Pump(300);
+                }
+            }
+        }
+        foreach (var expander in Descendants(window).OfType<Expander>().ToArray()) expander.IsExpanded = false;
+        Set("language", "fr");
+        Call("Translate");
+        Call("RefreshWorkspaceLabels");
+        tabs.SelectedIndex = 0;
+        Call("Navigate", "Home");
+        window.Width = width;
+        window.Height = height;
+        Pump(200);
+        Require(problems.Count == 0, "Aucun texte coupé sur " + screens + " écrans (3 tailles, 4 langues)."
+            + (problems.Count == 0 ? "" : Environment.NewLine + String.Join(Environment.NewLine, problems)));
+    }
+
+    private void TestDialogTextFits()
+    {
+        double width = window.Width;
+        var problems = new System.Collections.Generic.List<string>();
+        var questions = new[] {
+            new[] { "MisplacedInfo", "MisplacedRemove", "MisplacedTry", "GoBack" }, new[] { "PluginBrokenInfo", "PluginSetAside", null, "GoBack" },
+            new[] { "DiscordQuestion", "Proceed", null, "GoBack" }, new[] { "FolderWrongInfo", null, null, "PluginIssueClose" } };
+        int shown = 0;
+        window.Width = 650;
+        foreach (string language in new[] { "fr", "en", "tr", "ar" })
+        {
+            Set("language", language);
+            foreach (var question in questions)
+            {
+                var close = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                close.Tick += (s, e) =>
+                {
+                    var dialog = OpenDialog();
+                    if (dialog == null) return;
+                    close.Stop();
+                    foreach (string problem in TextFit.Problems((FrameworkElement)dialog.Content)) problems.Add(language + " " + question[0] + " " + problem);
+                    shown++;
+                    dialog.Close();
+                };
+                close.Start();
+                Call("Ask", ((string)Call("T", question[0])).Replace("{0}", "Canary"), question[1], question[2], question[3]);
+            }
+        }
+        Set("language", "fr");
+        window.Width = width;
+        Pump(200);
+        Require(shown == 16 && problems.Count == 0, "Aucun texte coupé dans les fenêtres de question (4 langues)."
+            + (problems.Count == 0 ? "" : Environment.NewLine + String.Join(Environment.NewLine, problems)));
+    }
+
+    // Every error message and every import window, in every language.
+    private void TestEveryMessage()
+    {
+        var problems = new System.Collections.Generic.List<string>();
+        var counts = new[] { 0, 0 };
+        string label = "";
+        Action<int, Action> show = (kind, open) =>
+        {
+            var look = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            look.Tick += (s, e) =>
+            {
+                var dialog = OpenDialog();
+                if (dialog == null || !dialog.IsLoaded) return;
+                look.Stop();
+                foreach (string problem in TextFit.Problems((FrameworkElement)dialog.Content)) problems.Add(label + " " + problem);
+                // 1920 x 1080 at 150 %: the smallest common space, taskbar removed.
+                if (dialog.ActualHeight > 688) problems.Add(label + " fenêtre trop haute : " + dialog.ActualHeight);
+                counts[kind]++;
+                dialog.Close();
+            };
+            look.Start();
+            open();
+        };
+
+        var rules = ((Array)launcherType.GetField("ErrorRules", Members).GetValue(null)).Cast<object>().ToArray();
+        var texts = rules.Select(rule => (string)rule.GetType().GetField("Text").GetValue(rule)).Concat(new[] { "Unknown", "Command" }).Distinct().ToArray();
+        var explanation = launcherType.GetNestedType("ErrorExplanation", Members);
+        var selectionType = launcherType.GetNestedType("PluginSelection", Members);
+        var candidate = launcherType.GetNestedType("PluginCandidate", Members);
+        var reasons = new[] { "Archive", "BetterDiscord", "Exists", "Loose", "Missing", "None", "TooBig", "Unreadable", "Vencord" };
+        Func<int, int, object> selection = (plugins, issues) =>
+        {
+            object made = Activator.CreateInstance(selectionType);
+            selectionType.GetField("Root").SetValue(made, @"C:\Users\Quelqu'un\Documents\Mes projets\Vencord\src\userplugins");
+            for (int i = 0; i < plugins; i++)
+            {
+                object plugin = Activator.CreateInstance(candidate);
+                candidate.GetField("Name").SetValue(plugin, "NotifyUserChanges" + i);
+                ((System.Collections.IList)selectionType.GetField("Plugins").GetValue(made)).Add(plugin);
+            }
+            for (int i = 0; i < issues; i++)
+                selectionType.GetMethod("Reject").Invoke(made, new object[] { "Mon dossier de plugins (" + i + ").zip", "PluginIssue" + reasons[i % reasons.Length], "./composants/Fenetre" });
+            return made;
+        };
+
+        foreach (string language in new[] { "fr", "en", "tr", "ar" })
+        {
+            Set("language", language);
+            Call("Translate");
+            foreach (string text in texts)
+            {
+                label = language + " Help" + text;
+                string message = (string)Call("T", "Help" + text);
+                var parts = message.Split('\n');
+                if (parts.Length != 2 || parts.Any(String.IsNullOrWhiteSpace)) { problems.Add(label + " : explication ou solution absente"); continue; }
+                Set("language", "fr");
+                if (language != "fr" && message == (string)Call("T", "Help" + text)) problems.Add(label + " : pas traduit");
+                Set("language", language);
+                object help = Activator.CreateInstance(explanation);
+                foreach (var field in new[] { new[] { "Code", "VCM-TEST-00" }, new[] { "Meaning", parts[0] }, new[] { "Solution", parts[1] }, new[] { "Detail", "" } })
+                    explanation.GetField(field[0]).SetValue(help, field[1]);
+                explanation.GetField("Retry").SetValue(help, true);
+                show(0, () => Call("ShowErrorHelp", help, (string)Call("ErrorReport", new Exception(new string('x', 400)), help, "Test")));
+            }
+            for (int i = 0; i < reasons.Length; i++)
+            {
+                label = language + " refus " + reasons[i];
+                object refused = Activator.CreateInstance(selectionType);
+                selectionType.GetMethod("Reject").Invoke(refused, new object[] { "Mon dossier de plugins.zip", "PluginIssue" + reasons[i], "./composants/Fenetre" });
+                show(1, () => Call("ShowImportIssues", refused));
+            }
+            foreach (var mix in new[] { new[] { 1, 0 }, new[] { 12, 0 }, new[] { 1, 9 }, new[] { 12, 9 } })
+            {
+                label = language + " import " + mix[0] + "+" + mix[1];
+                object chosen = selection(mix[0], mix[1]);
+                show(1, () => Call("ConfirmImport", chosen));
+            }
+            label = language + " refus multiples";
+            show(1, () => Call("ShowImportIssues", selection(0, 9)));
+        }
+        Set("language", "fr");
+        Call("Translate");
+        Require(counts[0] == texts.Length * 4 && counts[1] == 14 * 4 && problems.Count == 0,
+            "Messages d'erreur (" + counts[0] + ") et fenêtres d'import (" + counts[1] + ") entiers et traduits dans les 4 langues."
+            + (problems.Count == 0 ? "" : Environment.NewLine + String.Join(Environment.NewLine, problems)));
+    }
+
+    private void TestNoticeColors()
+    {
+        var notice = (TextBlock)window.FindName("ConsoleNotice");
+        Func<string, string, bool> has = (key, role) =>
+        {
+            Set("noticeKey", key);
+            Call("UpdateNotice");
+            return ((System.Windows.Media.SolidColorBrush)notice.Foreground).Color == ((System.Windows.Media.SolidColorBrush)window.Resources[role]).Color
+                && (string)Call("T", key) != key;
+        };
+        Require(((string[])launcherType.GetField("GoodNotices", Members).GetValue(null)).All(key => has(key, "Good")), "Les réussites s'affichent en vert.");
+        Require(new[] { "StageFailed", "MissingRepo", "RestartFailed", "PluginImportFailed" }.All(key => has(key, "Warning")), "Les problèmes restent en orange.");
+        Set("noticeKey", null);
+        Call("UpdateNotice");
     }
 
     private void TestTitleColor()
@@ -330,6 +624,158 @@ internal sealed class SmokeTests
         return Application.Current.Windows.Cast<Window>().FirstOrDefault(w => w.Owner == window && w.IsVisible);
     }
 
+    private void TestRecovery()
+    {
+        string plugins = Path.Combine(root, "repo", "src", "userplugins");
+        string output = "\u001b[33m▲ [WARNING] attention\n\n    src/userplugins/One/index.ts:1:2:\n\n\u001b[31m✘ \u001b[41;31m[\u001b[41;97mERROR\u001b[41;31m]\u001b[0m Could not resolve \"../x\"\n\n    src/userplugins/DropMe/lib/a b.ts:10:24:\n      code\n" +
+            "✘ [ERROR] Expected\n\n    src\\userplugins\\_authors.ts:1:1:\n✘ [ERROR] Autre\n\n    src/plugins/officiel/index.ts:1:1:\n";
+        var broken = (string[])Call("BrokenPlugins", output, plugins);
+        Require(broken.SequenceEqual(new[] { "DropMe" }), "Seul le plugin en erreur est désigné. Obtenu : " + String.Join(",", broken));
+        string aside = Path.Combine(plugins, ".vencord-disabled-DropMe"), normal = Path.Combine(plugins, "DropMe");
+        Call("MovePlugin", normal, aside);
+        Call("Navigate", "Plugins");
+        Pump(500);
+        var list = (ItemsControl)window.FindName("PluginList");
+        var button = list.Items.Cast<DependencyObject>().SelectMany(Descendants).OfType<Button>().Single(b => (b.Content as string) == (string)Call("T", "PluginReactivate"));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(500);
+        Require(File.Exists(Path.Combine(normal, "index.ts")) && !Directory.Exists(aside), "Un plugin mis de côté se réactive avec ses fichiers.");
+
+        string vencord = Path.Combine(root, "dossiers", "Vencord"), other = Path.Combine(root, "dossiers", "Bureau");
+        Directory.CreateDirectory(Path.Combine(vencord, "src", "plugins"));
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(vencord, "package.json"), "{}");
+        foreach (string choice in new[] { vencord, Path.GetDirectoryName(vencord), Path.Combine(vencord, "src", "plugins") })
+            Require((string)Call("FindVencordFolder", choice) == vencord, "Dossier Vencord retrouvé depuis " + Path.GetFileName(choice) + ".");
+        File.WriteAllText(Path.Combine(other, "photo.png"), "x");
+        string before = (string)launcherType.GetField("repo", Members).GetValue(launcher);
+        bool warned = false;
+        var close = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        close.Tick += (s, e) =>
+        {
+            var dialog = OpenDialog();
+            if (dialog == null || !dialog.IsLoaded) return;
+            close.Stop();
+            var buttons = Descendants(dialog).OfType<Button>().ToArray();
+            warned = buttons.Length == 1;
+            buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        close.Start();
+        Call("ChangeRepo", other);
+        close.Stop();
+        Require(warned && (string)launcherType.GetField("repo", Members).GetValue(launcher) == before, "Un mauvais dossier est refusé, sans bouton pour continuer.");
+        // ChangeRepo reads the fixture again, which is not a real Vencord folder.
+        Set("repoValid", true);
+        Call("Navigate", "Home");
+    }
+
+    private Exception Failure(string command, int code, string output)
+    {
+        var assembly = launcherType.Assembly;
+        object result = Activator.CreateInstance(assembly.GetType("CommandResult"));
+        result.GetType().GetField("Code").SetValue(result, code);
+        result.GetType().GetField("Output").SetValue(result, output);
+        result.GetType().GetField("Error").SetValue(result, "");
+        return (Exception)Activator.CreateInstance(assembly.GetType("CommandException"), "La commande a échoué.", result, command);
+    }
+
+    private object Explain(Exception error) { return Call("ExplainError", error); }
+    private static string Part(object help, string name) { return (string)help.GetType().GetField(name).GetValue(help); }
+
+    private void TestErrorHelp()
+    {
+        // code | command | exit code | real message
+        string[] cases = {
+            "NET-01|git clone|128|fatal: unable to access 'https://github.com/Vendicated/Vencord.git/': Could not resolve host: github.com",
+            "NET-01|pnpm install|1|ERR_PNPM_META_FETCH_FAIL GET https://registry.npmjs.org/x: request failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org",
+            "NET-02|git fetch|128|error: RPC failed; curl 56 Recv failure: Connection was reset",
+            "NET-02|pnpm install|1|WARN GET https://registry.npmjs.org/x error (ETIMEDOUT)",
+            "NET-04|git clone|128|fatal: unable to access 'https://github.com/': SSL certificate problem: certificate is not yet valid",
+            "NET-05|git clone|128|fatal: unable to access 'https://github.com/': CONNECT tunnel failed, response 407",
+            "NET-06|pnpm install|1|ERR_PNPM_FETCH_429 GET https://registry.npmjs.org/x: Too Many Requests - 429",
+            "NET-07|git fetch|128|fatal: unable to access 'https://github.com/': The requested URL returned error: 503",
+            "NET-08|pnpm install|1|ERR_PNPM_NO_MATCHING_VERSION No matching version found for x@9",
+            "DSK-01|pnpm install|1|ERR_PNPM_ENOSPC  ENOSPC: no space left on device, write",
+            "DSK-02|pnpm install|1|EPERM: operation not permitted, rename 'C:\\a' -> 'C:\\b'",
+            "DSK-02|pnpm build|1|EBUSY: resource busy or locked, unlink 'dist/patcher.js'",
+            "DSK-03|pnpm build|1|Error: EACCES: permission denied, open 'dist/renderer.js'",
+            "DSK-04|git clone|128|error: unable to create file src/a/b.ts: Filename too long",
+            "WIN-06|pnpm build|1|Operation did not complete successfully because the file contains a virus or potentially unwanted software.",
+            "PLG-02|pnpm build|1|✘ [ERROR] Cannot read properties of undefined (reading 'replace') [plugin glob-plugins]",
+            "PLG-02|pnpm build|1|✘ [ERROR] Could not resolve \"./userplugins/Vide\"\n\n    import-plugins:~plugins:184:17:",
+            "PLG-02|pnpm build|1|✘ [ERROR] No matching export in \"src/userplugins/authors.ts\" for import \"default\"",
+            "PLG-02|pnpm build|1|✘ [ERROR] No loader is configured for \".zip\" files: src/userplugins/plugin.zip",
+            "PLG-03|pnpm build|1|✘ [ERROR] Could not resolve \"../_authors\"\n\n    src/userplugins/X/index.tsx:1:14:",
+            "PLG-01|pnpm build|1|✘ [ERROR] Expected \";\" but found \"x\"\n\n    src/userplugins/X/index.tsx:1:14:",
+            "NOD-01|pnpm install|1|ERR_PNPM_UNSUPPORTED_ENGINE  Unsupported environment (bad pnpm and/or Node.js version)",
+            "NOD-02|pnpm build|134|FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+            "NOD-03|pnpm build|1|Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'esbuild' imported from build.mjs",
+            "PNP-01|pnpm install|1|ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\"",
+            "PNP-02|pnpm install|1|ERR_PNPM_TARBALL_INTEGRITY  Got unexpected checksum",
+            "PNP-04|pnpm install|1|ERR_PNPM_BAD_PM_VERSION  This project is configured to use v10.4.1 of pnpm",
+            "GIT-01|git merge|1|error: Your local changes to the following files would be overwritten by merge:",
+            "GIT-02|git merge --ff-only|128|fatal: Not possible to fast-forward, aborting.",
+            "GIT-03|git stash|128|fatal: Unable to create 'C:/x/.git/index.lock': File exists.",
+            "GIT-04|git status|128|fatal: detected dubious ownership in repository at 'C:/x'",
+            "GIT-05|git status|128|fatal: not a git repository (or any of the parent directories): .git",
+            "GIT-06|git fetch|128|fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+            "GIT-07|git fetch|128|fatal: couldn't find remote ref main",
+            "WIN-01|❯ foo|9009|'foo' n’est pas reconnu en tant que commande interne", "WIN-01|❯ foo|1|'foo' is not recognized as an internal or external command",
+            "WIN-03|winget install|1602|", "WIN-04|winget install|3010|", "WIN-05|winget install|1618|", "WIN-08|node x|-1073741819|", "WIN-09|pnpm build|-1073741510|",
+            "BLD-00|pnpm build|1|✘ [ERROR] autre chose\n\n    src/api/x.ts:1:1:", "PNP-00|pnpm install|1|quelque chose", "GIT-00|git fetch|1|quelque chose",
+            "WIN-00|winget install|1|quelque chose", "DIS-00|VencordInstallerCli|1|quelque chose", "CMD-00|❯ exit 5|5|" };
+        foreach (string entry in cases)
+        {
+            var parts = entry.Split(new[] { '|' }, 4);
+            var help = Explain(Failure(parts[1], Int32.Parse(parts[2]), parts[3]));
+            if (Part(help, "Code") != "VCM-" + parts[0] || Part(help, "Meaning").Length < 10 || Part(help, "Solution").Length < 10)
+                throw new InvalidOperationException("Attendu VCM-" + parts[0] + ", obtenu " + Part(help, "Code") + " : " + parts[3]);
+        }
+        Console.WriteLine("OK  " + cases.Length + " erreurs reçoivent la bonne explication et une solution.");
+        Require(Part(Explain(new IOException("Espace insuffisant sur le disque.")), "Code") == "VCM-DSK-01" &&
+            Part(Explain(new InvalidOperationException((string)Call("T", "MissingDiscord"))), "Code") == "VCM-APP-MissingDiscord" &&
+            Part(Explain(new Exception("xyz")), "Code") == "VCM-GEN-00", "Les erreurs de Windows, de l’app et inconnues ont aussi un code.");
+
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // Split so that secret scanners do not mistake this fake value for a real token.
+        string token = "gh" + "p_" + new string('a', 36);
+        var leak = Failure("git fetch https://moi:motdepasse@exemple.fr", 1, "fatal: erreur " + home + "\\a " + home.Replace('\\', '/') + "/b C:\\Users\\Autre Nom\\c\n" +
+            "fatal: esbuild@0.28.2 jean.test@exemple.com " + token + "\nfatal: NPM_TOKEN=abc123 \"password\": \"deux mots\" Authorization: Bearer xyz789\nfatal: ```\n" + new string('z', 4000));
+        string report = (string)Call("ErrorReport", leak, Explain(leak), "Étape");
+        foreach (string secret in new[] { home, home.Replace('\\', '/'), "Autre Nom", "motdepasse", "jean.test", token, "abc123", "deux mots", "xyz789" })
+            if (report.IndexOf(secret, StringComparison.OrdinalIgnoreCase) >= 0) throw new InvalidOperationException("Donnée non masquée : " + secret);
+        Require(report.Length < 2000 && report.Split(new[] { "```" }, StringSplitOptions.None).Length == 3 && report.EndsWith("```"),
+            "Le rapport masque les données privées, tient dans un message Discord et garde son bloc de code.");
+        Require(report.Contains("VCM-GIT-00") && report.Contains("esbuild@0.28.2") &&report.Contains("Windows 1") && report.Contains("exit 1"), "Le rapport contient le code et les versions.");
+
+        string plugins = Path.Combine(root, "mal-places");
+        Directory.CreateDirectory(Path.Combine(plugins, "Double", "Double"));
+        Directory.CreateDirectory(Path.Combine(plugins, "Bon"));
+        Directory.CreateDirectory(Path.Combine(plugins, ".cache"));
+        string code = "definePlugin({ name: \"X\" })";
+        foreach (string name in new[] { "index.tsx", "Seul.tsx", "index.ts", @"Bon\index.ts", @"Double\Double\index.ts" }) File.WriteAllText(Path.Combine(plugins, name), code);
+        foreach (string name in new[] { "authors.ts", "README.md", "plugin.zip", "style.css", "_authors.ts" }) File.WriteAllText(Path.Combine(plugins, name), "x");
+        var found = (string[])Call("MisplacedItems", plugins);
+        Array.Sort(found, StringComparer.Ordinal);
+        Require(found.SequenceEqual(new[] { "Double", "README.md", "authors.ts", "index.tsx", "plugin.zip" }),
+            "Seuls les éléments mal placés sont trouvés. Obtenu : " + String.Join(",", found));
+        var remove = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        remove.Tick += (s, e) =>
+        {
+            var dialog = OpenDialog();
+            if (dialog == null || !dialog.IsLoaded) return;
+            remove.Stop();
+            Descendants(dialog).OfType<Button>().Single(button => button.Uid == "Primary").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        remove.Start();
+        Call("OfferToRemoveMisplaced", plugins);
+        remove.Stop();
+        string kept = Directory.GetDirectories(Path.Combine(plugins, ".fichiers-retires")).Single();
+        Require(((string[])Call("MisplacedItems", plugins)).Length == 0 && File.Exists(Path.Combine(kept, "index.tsx")) &&
+            File.Exists(Path.Combine(kept, "Double", "Double", "index.ts")) && File.Exists(Path.Combine(plugins, "Bon", "index.ts")),
+            "Les éléments mal placés sont enlevés et gardés, les bons plugins restent.");
+    }
+
     private void TestUpdatePage()
     {
         var read = launcherType.GetMethod("ReadRelease", Members);
@@ -416,7 +862,21 @@ internal sealed class SmokeTests
     {
         var target = MakeEdition();
         File.WriteAllText(Path.Combine(target.Root, "installer-no-change"), "");
+        string help = null;
+        var close = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        close.Tick += (s, e) =>
+        {
+            var dialog = OpenDialog();
+            if (dialog == null || !dialog.IsLoaded) return;
+            close.Stop();
+            help = Descendants(dialog).OfType<TextBox>().Single().Text;
+            Descendants(dialog).OfType<Button>().Single(button => button.IsCancel).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        close.Start();
         Apply(target, false, false);
+        for (int i = 0; i < 40 && help == null; i++) Pump(50);
+        close.Stop();
+        Require(help != null && help.Contains("VCM-DIS-00"), "Un échec ouvre l’explication avec son code.");
         Require(File.Exists(Path.Combine(target.Root, "installer-ran.txt")) && Status() == "Failed",
             "Le Manager signale l’échec quand l’installateur renvoie zéro sans appliquer Vencord.");
         Require(!File.Exists(Path.Combine(target.Root, "restarted.txt")) && !Running(target),

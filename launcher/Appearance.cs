@@ -23,6 +23,8 @@ internal sealed partial class Launcher
     private string currentPage;
     private readonly object themeFrame = new object();
     private bool changingTheme;
+    // Feedback, then elements that enter or leave.
+    private const int QuickMotion = 150, CalmMotion = 220;
 
     private void PaintTheme()
     {
@@ -40,6 +42,8 @@ internal sealed partial class Launcher
         palette.Add("DangerControl", Mix(palette["Control"], palette["Error"], .12));
         palette.Add("OutlineRest", ParseColor("#1AFFFFFF"));
         palette.Add("CommandText", Colors.White);
+        palette.Add("ScrimFill", ParseColor("#A6000000"));
+        palette.Add("OverlayFill", ParseColor("#EB0B0B0E"));
         foreach (var role in AccentPalette(palette["Control"])) palette.Add(role.Key, role.Value);
         return palette;
     }
@@ -148,33 +152,36 @@ internal sealed partial class Launcher
         var item = control as ListBoxItem;
         bool pressed = false;
         Border currentFace = null;
+        bool onCard = false;
         SolidColorBrush background = null;
         Action<bool> repaint = animate =>
         {
-            if (!control.IsLoaded || control.Template == null) return;
+            if (!control.IsLoaded) return;
+            // A control inside a hidden page has no template yet: without this it stays unpainted until the pointer touches it.
+            control.ApplyTemplate();
+            if (control.Template == null) return;
             var face = control.Template.FindName(check == null ? "Face" : "Track", control) as Border;
             if (face == null) return;
             bool newFace = !ReferenceEquals(currentFace, face);
             if (newFace)
             {
                 currentFace = face;
+                onCard = IsOnCard(control);
                 face.Background = background = new SolidColorBrush();
             }
             bool rail = control.Name == "Home" || control.Name == "Plugins" || control.Name == "Settings";
             bool main = control.Name == "Apply" || control.Name == "FullSetup" || control.Uid == "Primary";
-            bool folder = control.Uid == "PluginFolder";
             bool activeSilver = control.Name == "SilverAccentButton" && useSilverAccent;
             bool on = check != null && check.IsChecked == true;
             bool activeRail = rail && currentPage == control.Name;
             bool selected = item != null && item.IsSelected;
             Color tint = BrushColor("Accent");
-            Color surface = BrushColor(control.Name == "Uninject" ? "DangerControl" :
-                check != null || folder || control.Uid == "Raised" || control.Name == "CheckTools" ? "ToggleOff" : "Control");
-            Color fill = main ? tint : on ? Mix(BrushColor("Base"), BrushColor("AccentInk"), .55) : selected || activeRail ? Mix(surface, tint, .23) : surface;
+            // Cards share the color of controls: there, controls sit one step higher so they stay visible.
+            Color surface = control.Uid == "Quiet" ? Colors.Transparent : BrushColor(control.Name == "Uninject" ? "DangerControl" :
+                check != null || onCard ? "ToggleOff" : "Control");
             bool hovered = control.IsMouseOver && control.IsEnabled;
-            bool active = on || selected || activeRail || activeSilver;
-            if (!main && !on && active)
-                fill = Mix(surface, tint, .28);
+            Color fill = main ? tint : on ? Mix(BrushColor("Base"), BrushColor("AccentInk"), .55) :
+                selected || activeRail || activeSilver ? Mix(surface, tint, .18) : surface;
 
             bool down = pressed && control.IsEnabled;
             if (down || hovered)
@@ -208,7 +215,7 @@ internal sealed partial class Launcher
             Color knobEnd = on ? tint : BrushColor("Muted");
             double startX = slide == null ? 0 : slide.X;
             double endX = on ? 20 : 0;
-            motion.Play(control, animate && !newFace ? (check != null ? 200 : 140) : 0, progress =>
+            motion.Play(control, animate && !newFace ? QuickMotion : 0, progress =>
             {
                 background.Color = Mix(startFill, fill, progress);
                 if (slide != null) slide.X = startX + (endX - startX) * progress;
@@ -242,6 +249,17 @@ internal sealed partial class Launcher
         }
     }
 
+    private bool IsOnCard(FrameworkElement element)
+    {
+        var card = window.Resources["Card"];
+        for (DependencyObject node = element; node != null; node = LogicalTreeHelper.GetParent(node) ?? VisualTreeHelper.GetParent(node))
+        {
+            var border = node as Border;
+            if (border != null && ReferenceEquals(border.Style, card)) return true;
+        }
+        return false;
+    }
+
     private void AnimatePage(string previous, string page, FrameworkElement view)
     {
         if (previous != null)
@@ -251,7 +269,7 @@ internal sealed partial class Launcher
             if (visibleControls.TryGetValue(View<Button>(page), out paint)) paint(true);
             var slide = new TranslateTransform();
             view.RenderTransform = slide;
-            motion.Play(view, 150, p => { view.Opacity = .85 + .15 * p; slide.Y = 6 * (1 - p); });
+            motion.Play(view, QuickMotion, p => { view.Opacity = .85 + .15 * p; slide.Y = 6 * (1 - p); });
         }
     }
 

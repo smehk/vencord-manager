@@ -44,7 +44,7 @@ internal sealed partial class Launcher
         string label = String.Format(T("RevealPlugin"), name);
         var button = new Button
         {
-            Uid = "PluginFolder", Style = (Style)window.Resources["Round"],
+            Style = (Style)window.Resources["Round"],
             Padding = new Thickness(0), Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center, Content = icon, ToolTip = T("RevealInExplorer")
         };

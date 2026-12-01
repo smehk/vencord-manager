@@ -15,6 +15,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FilePath = System.IO.Path;
 
 internal sealed partial class Launcher
@@ -77,18 +78,44 @@ internal sealed partial class Launcher
         legacy.IsChecked = legacyCodePage == 850;
         legacy.Click += (s, e) => { legacyCodePage = legacy.IsChecked == true ? 850 : 1252; SavePreferences(); };
         window.SourceInitialized += (s, e) => FitWindow();
-        window.DpiChanged += (s, e) => window.Dispatcher.BeginInvoke(new Action(FitWindow));
+        window.DpiChanged += (s, e) =>
+        {
+            // This event also bubbles up from each animated effect as it is created: only the window itself matters.
+            if (ReferenceEquals(e.OriginalSource, window)) window.Dispatcher.BeginInvoke(new Action(FitWindow));
+        };
+        // The window cannot be resized by hand, so it must fit again on another screen or after a scale change.
+        // Waits for the end of a drag: resizing a window while it is being moved makes it jump.
+        var settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        settle.Tick += (s, e) =>
+        {
+            if (System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None) return;
+            settle.Stop();
+            if (window.WindowState == WindowState.Normal && CurrentWorkArea() != fittedArea) FitWindow();
+        };
+        EventHandler displayChanged = (s, e) => window.Dispatcher.BeginInvoke(new Action(settle.Start));
+        window.LocationChanged += (s, e) => { if (fittedArea != System.Drawing.Size.Empty) settle.Start(); };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += displayChanged;
+        window.Closed += (s, e) => { settle.Stop(); Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= displayChanged; };
         window.StateChanged += (s, e) => UpdateStatus();
         window.SizeChanged += (s, e) => AdaptLayout(window.ActualWidth);
         View<ItemsControl>("PluginList").SizeChanged += (s, e) => View<ItemsControl>("PluginList").Tag = e.NewSize.Width < 680 ? 1 : 2;
         if (preferenceNotice) ReportNotice("PreferencesRecovered");
     }
 
+    private System.Drawing.Size fittedArea;
+
+    private System.Drawing.Size CurrentWorkArea()
+    {
+        return System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).WorkingArea.Size;
+    }
+
+    // The size is fixed. It only shrinks on a screen too small to show the whole window.
     private void FitWindow()
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) return;
         var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        fittedArea = area.Size;
         var dpi = VisualTreeHelper.GetDpi(window);
         window.Width = Math.Min(1120, area.Width / dpi.DpiScaleX);
         window.Height = Math.Min(735, area.Height / dpi.DpiScaleY);
@@ -99,9 +126,9 @@ internal sealed partial class Launcher
 
     private void AdaptLayout(double width)
     {
-        sidebarWidth = width < 880 ? 233 : 295;
+        sidebarWidth = width < 880 ? 232 : 296;
         ((ColumnDefinition)window.FindName("SidebarColumn")).Width = new GridLength(currentPage == "Home" ? sidebarWidth : 0);
-        View<FrameworkElement>("MainViews").Margin = width < 880 ? new Thickness(12, 14, 12, 12) : new Thickness(20, 18, 20, 16);
+        View<FrameworkElement>("MainViews").Margin = width < 880 ? new Thickness(16, 16, 16, 12) : new Thickness(24, 16, 24, 16);
     }
 
     private void TranslateOperations()
@@ -114,6 +141,9 @@ internal sealed partial class Launcher
         View<TextBlock>("TerminalLabel").Text = T("TerminalButton");
         AutomationProperties.SetName(View<Button>("TerminalButton"), T("TerminalButton"));
         AutomationProperties.SetName(View<Button>("Uninject"), T("UninjectLabel"));
+        AutomationProperties.SetName(View<Button>("Install"), T("InstallText"));
+        AutomationProperties.SetName(View<Button>("SelfUpdate"), T("SelfText"));
+        AutomationProperties.SetName(View<Button>("Pull"), T("PullText"));
         AutomationProperties.SetName(View<CheckBox>("LegacyEncoding"), T("EncodingTitle"));
         UpdateSetupControls();
         UpdateLogNotice();
@@ -129,6 +159,12 @@ internal sealed partial class Launcher
         AddLine(T(key) + (detail == null ? "" : " " + detail));
     }
 
+    // Good news is green. Anything else keeps the warning color.
+    private static readonly string[] GoodNotices = {
+        "InstallVerified", "UninstallVerified", "AlreadyUninstalled", "DiscordOpened", "DiscordClosed", "BackupSaved", "BackupRestored",
+        "PluginImportDone", "PluginReactivated", "ReleaseCurrent", "ReleaseFound", "SetupReady", "ToolReady", "ToolsReady"
+    };
+
     private void UpdateNotice()
     {
         foreach (string name in new[] { "ConsoleNotice", "PluginNotice", "SettingsNotice" })
@@ -137,6 +173,8 @@ internal sealed partial class Launcher
             notice.Text = noticeKey == null ? "" : T(noticeKey) + (noticeDetail == null ? "" : " " + noticeDetail);
             if (name == "PluginNotice" && !String.IsNullOrEmpty(pluginInventoryNotice))
                 notice.Text = (notice.Text + " " + T(pluginInventoryNotice)).Trim();
+            bool warned = name == "PluginNotice" && !String.IsNullOrEmpty(pluginInventoryNotice);
+            notice.SetResourceReference(TextBlock.ForegroundProperty, GoodNotices.Contains(noticeKey) && !warned ? "Good" : "Warning");
             notice.Visibility = notice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
     }
@@ -277,6 +315,7 @@ internal sealed partial class Launcher
     private async Task<CommandResult> Tool(string name, string[] args, bool showOutput, string directory = null)
     {
         string tool = NeedTool(name);
+        lastCommand = name + " " + String.Join(" ", args);
         if (showOutput) AddLine("❯ " + name + " " + String.Join(" ", args));
         string workingDirectory = directory ?? repo;
         ProcessStartInfo info;
@@ -314,7 +353,7 @@ internal sealed partial class Launcher
 
     private void CheckResult(CommandResult result)
     {
-        if (result.Code != 0) throw new InvalidOperationException(T("CommandFailed") + " (" + result.Code + ")");
+        if (result.Code != 0) throw new CommandException(T("CommandFailed") + " (" + result.Code + ")", result, lastCommand);
     }
 
     private string FindGitCmd()
@@ -364,10 +403,11 @@ internal sealed partial class Launcher
     private async Task RunRaw(string value)
     {
         AddLine("❯ " + value);
+        lastCommand = "❯ " + value;
         var info = CommandInfo(FilePath.Combine(Environment.SystemDirectory, "cmd.exe"),
             "/d /v:off /s /c \"chcp 65001 >nul & " + value + "\"", repo);
         var result = await RunProcess(info, true);
-        if (InstallerFailure.IsMatch(result.Error)) throw new InvalidOperationException(T("InstallerFailed"));
+        if (InstallerFailure.IsMatch(result.Error)) throw new CommandException(T("InstallerFailed"), result, lastCommand);
         CheckResult(result);
     }
 
@@ -384,8 +424,8 @@ internal sealed partial class Launcher
         NeedRepo();
         NeedTool("pnpm");
         await VerifyNode();
-        if (!Directory.Exists(FilePath.Combine(repo, "node_modules"))) throw new InvalidOperationException(T("NeedDependencies"));
-        await RunTool("Building", "pnpm", "build");
+        if (!Directory.Exists(FilePath.Combine(repo, "node_modules"))) await InstallDependencies();
+        await BuildWithRecovery();
     }
 
     private async Task InstallDependencies()

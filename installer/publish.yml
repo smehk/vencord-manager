@@ -41,6 +41,14 @@ jobs:
             }
           }
 
+          # Les nouveautés s'affichent dans l'application : un texte oublié d'une ancienne version bloque la publication.
+          $notesFile = 'installer\NOUVEAUTES.md'
+          if (!(Test-Path -LiteralPath $notesFile)) { throw 'Le fichier des nouveautés est absent.' }
+          $news = (Get-Content -LiteralPath $notesFile -Raw -Encoding utf8).Trim()
+          if (($news -split '\r?\n')[0] -notmatch ('(?<![0-9.])' + [regex]::Escape($version) + '(?![0-9.])')) {
+            throw "La première ligne des nouveautés doit contenir $version."
+          }
+
           # Installateur pour les nouvelles installations. VencordManager.exe reste publié tel quel :
           # c'est le fichier que les versions installées téléchargent pour se mettre à jour.
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
@@ -53,6 +61,7 @@ jobs:
           $setup = 'dist\VencordManagerSetup.exe'
           if (!(Test-Path -LiteralPath $setup)) { throw 'Installateur introuvable après compilation.' }
 
-          $notes = "**Nouvelle installation :** télécharge VencordManagerSetup.exe et ouvre-le.`n`n**Déjà installé :** rien à faire, Vencord Manager propose la mise à jour à l’ouverture.`n`nVencordManager.exe est la version portable (sans installation)."
+          $notes = $news + "`n`n### Installation"
+          $notes += "`n**Nouvelle installation :** télécharge VencordManagerSetup.exe et ouvre-le.`n`n**Déjà installé :** rien à faire, Vencord Manager propose la mise à jour à l’ouverture.`n`nVencordManager.exe est la version portable (sans installation)."
           gh release create $tag $asset $setup --target $env:GITHUB_SHA --title "Vencord Manager $tag" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw 'La publication a échoué.' }
