@@ -116,6 +116,11 @@ internal sealed partial class Launcher
             return new ErrorExplanation { Code = "VCM-APP-" + own, Meaning = error.Message, Solution = T("HelpOwn"), Known = true, Detail = "" };
 
         string source = ErrorSource(error);
+        if (command == null && (error is UnauthorizedAccessException || error is IOException) && FolderIsProtected())
+        {
+            var text = T("HelpFolderProtected").Split('\n');
+            return new ErrorExplanation { Code = FolderProtectedCode, Meaning = text[0], Solution = text[1], Known = true, Detail = UsefulLines(source, 0) };
+        }
         foreach (var rule in ErrorRules)
         {
             var match = rule.Pattern.Match(source);
@@ -127,6 +132,63 @@ internal sealed partial class Launcher
         var other = T(command == null ? "HelpUnknown" : "HelpCommand").Split('\n');
         return new ErrorExplanation { Code = command == null ? "VCM-GEN-00" : "VCM-CMD-00", Meaning = other[0], Solution = other[1],
             Detail = UsefulLines(source, source.Length) };
+    }
+
+    private const string FolderProtectedCode = "VCM-WIN-10";
+    private Func<bool> folderProtection = ControlledFolderAccess;
+
+    // Windows can stop unknown apps from writing in Documents. The app never works around it: the user decides.
+    private bool FolderIsProtected()
+    {
+        string source = Path.Combine(repo, "src");
+        return Directory.Exists(source) && folderProtection() && !CanWrite(source);
+    }
+
+    private static bool ControlledFolderAccess()
+    {
+        foreach (string key in new[] { @"SOFTWARE\Policies\Microsoft\Windows Defender", @"SOFTWARE\Microsoft\Windows Defender" })
+        {
+            try
+            {
+                using (var settings = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(key + @"\Windows Defender Exploit Guard\Controlled Folder Access"))
+                {
+                    object value = settings == null ? null : settings.GetValue("EnableControlledFolderAccess");
+                    if (value is int) return (int)value == 1;
+                }
+            }
+            catch (System.Security.SecurityException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+        return false;
+    }
+
+    private static bool CanWrite(string folder)
+    {
+        string probe = Path.Combine(folder, ".vcm-import-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(probe);
+            // A refused creation does not always raise an error.
+            if (!Directory.Exists(probe)) return false;
+            Directory.Delete(probe);
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return false; }
+    }
+
+    private Button SecurityButton()
+    {
+        var button = new Button { Content = T("HelpOpenSecurity"), Style = (Style)window.Resources["Compact"], MinHeight = 32,
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        button.Click += (s, e) =>
+        {
+            try { using (Process.Start(new ProcessStartInfo("windowsdefender://threat") { UseShellExecute = true })) { } }
+            catch (System.ComponentModel.Win32Exception) { button.Content = T("HelpSecurityMissing"); }
+        };
+        ObserveControl(button);
+        return button;
     }
 
     // The lines around the cause, or the last ones when no precise line says it.
@@ -221,6 +283,19 @@ internal sealed partial class Launcher
         var steps = DialogText(help.Solution, 14, "Text");
         steps.Margin = new Thickness(0, 4, 0, 0);
         solution.Children.Add(steps);
+        if (help.Code == FolderProtectedCode)
+        {
+            // Several copies can exist: show which one has to be allowed.
+            string program;
+            using (var self = Process.GetCurrentProcess()) program = self.MainModule.FileName;
+            var path = DialogText(program, 12, "Muted");
+            path.FontFamily = new FontFamily("Consolas");
+            path.FlowDirection = FlowDirection.LeftToRight;
+            path.HorizontalAlignment = HorizontalAlignment.Left;
+            path.Margin = new Thickness(0, 8, 0, 0);
+            solution.Children.Add(path);
+            solution.Children.Add(SecurityButton());
+        }
         body.Children.Add(ImportWell(solution));
 
         var header = new DockPanel { Margin = new Thickness(0, 16, 0, 8) };

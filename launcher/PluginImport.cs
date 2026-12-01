@@ -49,6 +49,15 @@ internal sealed partial class Launcher
             window.Dispatcher.BeginInvoke(new Action(async () => await ReceiveDrop(paths)), DispatcherPriority.Background);
         };
         View<Button>("ImportPlugin").Click += async (sender, e) => await BrowsePlugins();
+        var search = View<TextBox>("PluginSearch");
+        search.TextChanged += (sender, e) => RenderPlugins();
+        search.PreviewKeyDown += (sender, e) =>
+        {
+            // The first Escape clears the search, the next one leaves the page as usual.
+            if (e.Key != System.Windows.Input.Key.Escape || search.Text.Length == 0) return;
+            search.Clear();
+            e.Handled = true;
+        };
     }
 
     private bool CanReceiveDrop()
@@ -170,39 +179,63 @@ internal sealed partial class Launcher
 
     private async Task CopyPlugins(PluginSelection selection)
     {
-        if (busy) return;
+        while (true)
+        {
+            var error = await CopyRemainingPlugins(selection);
+            if (error == null || closeAfterTask) return;
+            // A line of text is easy to miss: say why the copy stopped and what to do.
+            var help = ExplainError(error);
+            if (!ShowErrorHelp(help, ErrorReport(error, help, T("PluginImportRunning")))) return;
+        }
+    }
+
+    // Returns what stopped the copy. The plugins already copied leave the selection, so trying again only copies the others.
+    private async Task<Exception> CopyRemainingPlugins(PluginSelection selection)
+    {
+        if (busy) return null;
         var exclusive = AcquireOperationLock();
-        if (exclusive == null) return;
+        if (exclusive == null) return null;
 
         busy = installerWriting = importingPlugins = true;
         UpdateControls();
         ReportNotice("PluginImportRunning");
-        int copied = 0;
+        int total = selection.Plugins.Count, copied = 0;
         string failed = null;
-        using (exclusive)
+        Exception failure = null;
+        try
         {
-            foreach (var plugin in selection.Plugins)
+            using (exclusive)
             {
-                var current = plugin;
-                try
+                foreach (var plugin in selection.Plugins.ToArray())
                 {
-                    await Task.Run(() => CopyPlugin(current, selection.Root));
-                    copied++;
-                }
-                catch (Exception error)
-                {
-                    if (!IsFileError(error)) throw;
-                    failed = current.Name;
-                    break;
+                    var current = plugin;
+                    try
+                    {
+                        await Task.Run(() => CopyPlugin(current, selection.Root));
+                        copied++;
+                        selection.Plugins.Remove(current);
+                    }
+                    catch (Exception error)
+                    {
+                        if (!IsFileError(error)) throw;
+                        failed = current.Name;
+                        failure = error;
+                        break;
+                    }
                 }
             }
         }
-        busy = installerWriting = importingPlugins = false;
-        UpdateControls();
+        finally
+        {
+            busy = installerWriting = importingPlugins = false;
+            UpdateControls();
+        }
+        if (copied != 0) View<TextBox>("PluginSearch").Clear();
         RefreshPlugins();
         ReportNotice(failed == null ? "PluginImportDone" : "PluginImportFailed",
-            (failed == null ? "" : failed + " · ") + copied + "/" + selection.Plugins.Count);
+            (failed == null ? "" : failed + " · ") + copied + "/" + total);
         if (closeAfterTask) QueueClose();
+        return failure;
     }
 
     private static void CopyPlugin(PluginCandidate plugin, string root)
@@ -223,7 +256,8 @@ internal sealed partial class Launcher
         }
         finally
         {
-            Directory.Delete(staging, true);
+            // A leftover empty folder must not turn a finished copy into a failure, nor hide the real error.
+            DeleteImportFolder(staging);
         }
     }
 

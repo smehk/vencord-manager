@@ -105,6 +105,7 @@ internal sealed partial class Launcher
         if (Directory.Exists(destination) || File.Exists(destination)) { ReportNotice("PluginIssueExists", name); return; }
         var exclusive = AcquireOperationLock();
         if (exclusive == null) return;
+        Exception failure = null;
         using (exclusive)
         {
             try
@@ -112,10 +113,14 @@ internal sealed partial class Launcher
                 MovePlugin(entry, destination);
                 ReportNotice("PluginReactivated");
             }
-            catch (IOException error) { ReportNotice("ActionRetry", error.Message); }
-            catch (UnauthorizedAccessException error) { ReportNotice("ActionRetry", error.Message); }
+            catch (IOException error) { failure = error; }
+            catch (UnauthorizedAccessException error) { failure = error; }
         }
         RefreshPlugins();
+        if (failure == null) return;
+        ReportNotice("ActionRetry", failure.Message);
+        var help = ExplainError(failure);
+        if (ShowErrorHelp(help, ErrorReport(failure, help, T("PluginReactivate")))) ReactivatePlugin(entry);
     }
 
     // Accepts the folder just above Vencord or one inside it: both are easy mistakes to make.

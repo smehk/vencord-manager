@@ -423,27 +423,28 @@
       <TextBlock x:Name="UpdateAllHint" Style="{StaticResource MutedText}" Margin="1,4,0,0"/>
       <Border Background="{DynamicResource Line}" Height="1" Margin="0,16,0,12"/>
       <TextBlock x:Name="Maintenance" FontWeight="SemiBold" Margin="0,0,0,8"/>
-      <Button x:Name="Install" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,4">
-       <StackPanel><TextBlock x:Name="InstallText"/><TextBlock Text="pnpm i" Style="{StaticResource Command}"/></StackPanel>
-      </Button>
-      <Button x:Name="SelfUpdate" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,4">
-       <StackPanel><TextBlock x:Name="SelfText"/><TextBlock Text="pnpm self-update" Style="{StaticResource Command}"/></StackPanel>
-      </Button>
-      <Button x:Name="Pull" Style="{StaticResource MaintenanceButton}">
+      <!-- From the most used to the least used. The risky action stays last. -->
+      <Button x:Name="Pull" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,4">
        <StackPanel><TextBlock x:Name="PullText"/><TextBlock x:Name="PullCommand" Style="{StaticResource MutedText}"/></StackPanel>
+      </Button>
+      <Button x:Name="Install" Style="{StaticResource MaintenanceButton}">
+       <StackPanel><TextBlock x:Name="InstallText"/><TextBlock Text="pnpm i" Style="{StaticResource Command}"/></StackPanel>
       </Button>
       <Expander Style="{StaticResource Disclosure}" Margin="0,12,0,0">
        <Expander.Header><TextBlock x:Name="StepTitle" FontWeight="SemiBold"/></Expander.Header>
        <StackPanel Margin="0,8,0,0">
+        <Button x:Name="CloseDiscordStep" Style="{StaticResource StepButton}"/>
+        <Button x:Name="OpenDiscordStep" Style="{StaticResource StepButton}"/>
+        <Button x:Name="InjectOnly" Style="{StaticResource StepButton}"/>
+       </StackPanel>
+      </Expander>
+      <Expander Style="{StaticResource Disclosure}" Margin="0,8,0,0">
+       <Expander.Header><TextBlock x:Name="ChangesTitle" FontWeight="SemiBold"/></Expander.Header>
+       <StackPanel Margin="0,8,0,0">
         <TextBlock x:Name="BackupHint" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-        <StackPanel>
-         <Button x:Name="SaveWork" Style="{StaticResource StepButton}"/>
-         <Button x:Name="UpdateOnly" Style="{StaticResource StepButton}"/>
-         <Button x:Name="RestoreWork" Style="{StaticResource StepButton}"/>
-         <Button x:Name="CloseDiscordStep" Style="{StaticResource StepButton}"/>
-         <Button x:Name="InjectOnly" Style="{StaticResource StepButton}"/>
-         <Button x:Name="OpenDiscordStep" Style="{StaticResource StepButton}"/>
-        </StackPanel>
+        <Button x:Name="SaveWork" Style="{StaticResource StepButton}"/>
+        <Button x:Name="UpdateOnly" Style="{StaticResource StepButton}"/>
+        <Button x:Name="RestoreWork" Style="{StaticResource StepButton}"/>
        </StackPanel>
       </Expander>
       <Expander x:Name="AdvancedActions" Style="{StaticResource Disclosure}" Margin="0,8,0,0">
@@ -451,6 +452,9 @@
        <StackPanel Margin="0,8,0,0">
         <Button x:Name="TerminalButton" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,4">
          <StackPanel><TextBlock x:Name="TerminalLabel" TextWrapping="Wrap"/><TextBlock x:Name="TerminalHint" Style="{StaticResource MutedText}"/></StackPanel>
+        </Button>
+        <Button x:Name="SelfUpdate" Style="{StaticResource MaintenanceButton}" Margin="0,0,0,4">
+         <StackPanel><TextBlock x:Name="SelfText"/><TextBlock Text="pnpm self-update" Style="{StaticResource Command}"/></StackPanel>
         </Button>
         <Button x:Name="Uninject" Style="{StaticResource MaintenanceButton}" Background="{DynamicResource DangerControl}" Foreground="{DynamicResource Error}">
          <TextBlock x:Name="UninjectLabel" TextWrapping="Wrap"/>
@@ -544,6 +548,7 @@
        <TextBlock x:Name="PluginHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
       </StackPanel>
      </DockPanel>
+     <TextBox x:Name="PluginSearch" DockPanel.Dock="Top" Style="{StaticResource Field}" MaxLength="80" Margin="0,0,0,12"/>
      <TextBlock x:Name="PluginNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top"/>
      <TextBlock x:Name="PluginEmpty" DockPanel.Dock="Top" Style="{StaticResource MutedText}" FontSize="{StaticResource TextBody}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,64,0,0" Visibility="Collapsed"/>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

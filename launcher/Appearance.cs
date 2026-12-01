@@ -255,7 +255,9 @@ internal sealed partial class Launcher
         for (DependencyObject node = element; node != null; node = LogicalTreeHelper.GetParent(node) ?? VisualTreeHelper.GetParent(node))
         {
             var border = node as Border;
-            if (border != null && ReferenceEquals(border.Style, card)) return true;
+            if (border != null && (ReferenceEquals(border.Style, card) || border.Uid == "Well")) return true;
+            // A button placed inside a list row stands on that row.
+            if (node is ListBoxItem && node != element) return true;
         }
         return false;
     }

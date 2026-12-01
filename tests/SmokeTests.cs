@@ -81,6 +81,9 @@ internal sealed class SmokeTests
             TestTitleColor();
             TestDroppedPlugin();
             TestPluginSources();
+            TestProtectedFolder();
+            TestPluginSearch();
+            TestSidebar();
             TestRecovery();
             TestErrorHelp();
             TestUpdatePage();
@@ -334,7 +337,7 @@ internal sealed class SmokeTests
         };
 
         var rules = ((Array)launcherType.GetField("ErrorRules", Members).GetValue(null)).Cast<object>().ToArray();
-        var texts = rules.Select(rule => (string)rule.GetType().GetField("Text").GetValue(rule)).Concat(new[] { "Unknown", "Command" }).Distinct().ToArray();
+        var texts = rules.Select(rule => (string)rule.GetType().GetField("Text").GetValue(rule)).Concat(new[] { "Unknown", "Command", "FolderProtected" }).Distinct().ToArray();
         var explanation = launcherType.GetNestedType("ErrorExplanation", Members);
         var selectionType = launcherType.GetNestedType("PluginSelection", Members);
         var candidate = launcherType.GetNestedType("PluginCandidate", Members);
@@ -622,6 +625,134 @@ internal sealed class SmokeTests
     private Window OpenDialog()
     {
         return Application.Current.Windows.Cast<Window>().FirstOrDefault(w => w.Owner == window && w.IsVisible);
+    }
+
+    // Moves a plugin out of Vencord and back while writing in Vencord is refused, like Windows does for an unknown app.
+    private void TestProtectedFolder()
+    {
+        string source = Path.Combine(root, "repo", "src"), plugin = Path.Combine(source, "userplugins", "DropMe"), desk = Path.Combine(root, "dossiers-bureau");
+        Directory.CreateDirectory(desk);
+        string moved = Path.Combine(desk, "DropMe");
+        Directory.Move(plugin, moved);
+        var folder = new DirectoryInfo(source);
+        var refuse = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User,
+            System.Security.AccessControl.FileSystemRights.CreateDirectories | System.Security.AccessControl.FileSystemRights.CreateFiles,
+            System.Security.AccessControl.AccessControlType.Deny);
+        Action<bool> block = on =>
+        {
+            var access = folder.GetAccessControl();
+            if (on) access.AddAccessRule(refuse); else access.RemoveAccessRule(refuse);
+            folder.SetAccessControl(access);
+        };
+        Func<bool, string> import = protectedByWindows =>
+        {
+            Set("folderProtection", new Func<bool>(() => protectedByWindows));
+            string seen = "";
+            bool asked = false;
+            var answer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+            answer.Tick += (s, e) =>
+            {
+                var dialog = OpenDialog();
+                if (dialog == null || !dialog.IsLoaded) return;
+                var buttons = Descendants(dialog).OfType<Button>().ToArray();
+                if (!asked) { asked = true; buttons.Single(b => b.Uid == "Primary").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); return; }
+                answer.Stop();
+                foreach (string problem in TextFit.Problems((FrameworkElement)dialog.Content)) if (!problem.StartsWith("mot coupé")) seen += "[" + problem + "]";
+                seen += String.Join("|", Descendants(dialog).OfType<TextBlock>().Select(text => text.Text)) + "|" +
+                    String.Join("|", Descendants(dialog).OfType<TextBox>().Select(text => text.Text)) + "|" +
+                    String.Join("|", buttons.Select(b => b.Content as string));
+                dialog.Close();
+            };
+            answer.Start();
+            var task = (Task)Call("ImportPlugins", new object[] { new[] { moved } });
+            for (int i = 0; i < 100 && !task.IsCompleted; i++) Pump(50);
+            answer.Stop();
+            Require(task.IsCompleted && !(bool)launcherType.GetField("busy", Members).GetValue(launcher), "L’app reste utilisable après une copie refusée.");
+            return seen;
+        };
+        try
+        {
+            block(true);
+            string blocked = import(true);
+            Require(blocked.Contains((string)Call("T", "HelpOpenSecurity")) && blocked.Contains("VCM-WIN-10") && !blocked.Contains("[coupé") &&
+                !blocked.Contains((string)Call("T", "HelpRetry")), "La protection des dossiers de Windows est reconnue et expliquée. Obtenu : " + blocked);
+            Require(!import(false).Contains("VCM-WIN-10"), "Un autre refus d’accès n’accuse pas cette protection.");
+        }
+        finally { block(false); }
+        Set("folderProtection", new Func<bool>(() => true));
+        Require(Part(Explain(new UnauthorizedAccessException("Accès refusé")), "Code") == "VCM-DSK-03", "La protection n’est pas accusée quand l’écriture fonctionne.");
+        Require(!Directory.Exists(plugin) && File.Exists(Path.Combine(moved, "index.ts")) && Directory.GetDirectories(source, ".vcm-import-*").Length == 0,
+            "Une copie refusée ne laisse rien et garde l’original.");
+
+        // Once writing is allowed, the same move works.
+        bool accepted = false;
+        var accept = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+        accept.Tick += (s, e) =>
+        {
+            var dialog = OpenDialog();
+            if (dialog == null || !dialog.IsLoaded) return;
+            accept.Stop();
+            accepted = true;
+            Descendants(dialog).OfType<Button>().Single(b => b.Uid == "Primary").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        accept.Start();
+        var done = (Task)Call("ImportPlugins", new object[] { new[] { moved } });
+        for (int i = 0; i < 100 && !done.IsCompleted; i++) Pump(50);
+        accept.Stop();
+        Require(accepted && File.Exists(Path.Combine(plugin, "index.ts")), "Un plugin sorti puis remis dans l’app est bien ajouté.");
+    }
+
+    private void TestPluginSearch()
+    {
+        Call("Navigate", "Plugins");
+        Pump(600);
+        var list = (ItemsControl)window.FindName("PluginList");
+        var search = (TextBox)window.FindName("PluginSearch");
+        var empty = (TextBlock)window.FindName("PluginEmpty");
+        int all = list.Items.Count;
+        search.Text = "DRÔP";
+        Pump(200);
+        Require(all > 1 && list.Items.Count == 1, "La recherche ignore les majuscules et les accents (" + list.Items.Count + " sur " + all + ").");
+        var card = (FrameworkElement)list.Items[0];
+        Require(card.ActualHeight < 80 && card.ActualWidth < list.ActualWidth * .6,
+            "Un seul plugin garde une carte de taille normale (" + card.ActualWidth.ToString("F0") + " x " + card.ActualHeight.ToString("F0") + ").");
+        search.Text = "introuvable";
+        Pump(200);
+        Require(list.Items.Count == 0 && empty.IsVisible && empty.Text.Contains("introuvable"), "Une recherche sans résultat est expliquée.");
+        search.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(search), 0,
+            System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        Pump(200);
+        Require(search.Text.Length == 0 && list.Items.Count == all && (string)launcherType.GetField("currentPage", Members).GetValue(launcher) == "Plugins",
+            "Échap vide la recherche sans quitter la page.");
+        Call("Navigate", "Home");
+        Pump(300);
+    }
+
+    private void TestSidebar()
+    {
+        var targets = (ListBox)window.FindName("Targets");
+        foreach (ListBoxItem row in targets.Items)
+        {
+            row.ApplyTemplate();
+            var open = LogicalDescendants(row).OfType<Button>().ToArray();
+            Require(open.Length == (row.Tag == null ? 0 : 1) && open.All(b => System.Windows.Automation.AutomationProperties.GetName(b).Contains(row.Uid)),
+                "Bouton Ouvrir seulement pour une édition présente : " + row.Uid);
+        }
+        // Frequent actions stay visible. Removing Vencord stays last.
+        var panel = (StackPanel)((ScrollViewer)((Border)window.FindName("ConsoleSidebar")).Child).Content;
+        var names = LogicalDescendants(panel).OfType<Button>().Select(b => b.Name).Where(n => n.Length != 0).ToList();
+        var order = new[] { "Apply", "UpdateAll", "Pull", "Install", "CloseDiscordStep", "OpenDiscordStep", "InjectOnly", "SaveWork", "UpdateOnly", "RestoreWork",
+            "TerminalButton", "SelfUpdate", "Uninject" };
+        Require(names.Where(order.Contains).SequenceEqual(order) && names.Last() == "Uninject", "La maintenance garde toutes ses actions, dans le bon ordre.");
+    }
+
+    private static System.Collections.Generic.IEnumerable<DependencyObject> LogicalDescendants(DependencyObject node)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var inner in LogicalDescendants(child)) yield return inner;
+        }
     }
 
     private void TestRecovery()

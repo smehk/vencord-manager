@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -197,15 +198,12 @@ internal sealed partial class Launcher
             string state = T(edition == null ? "NotDetected" : !installed ? "Detected" :
                 edition.Patcher == null ? "CheckInstall" : !edition.PatcherExists ? "MissingBuild" :
                 String.Equals(expected, edition.Patcher, StringComparison.OrdinalIgnoreCase) ? "Installed" : "OtherBuild");
-            // The name keeps the width it needs and the state wraps in what is left.
+            // Icon, then the name above its state, then the button: a long state has room to wrap.
             var row = new Grid();
             for (int column = 0; column < 3; column++)
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = column == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-            var badge = new TextBlock { Text = state, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
-                HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = column == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            var badge = new TextBlock { Text = state, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             badge.SetResourceReference(TextBlock.ForegroundProperty, installed ? edition.PatcherExists ? "Good" : "Warning" : "Muted");
-            Grid.SetColumn(badge, 2);
-            row.Children.Add(badge);
             bool dev = entry[0] == "Dev";
             var icon = new ActionIcon(IconKind.Discord, 22, new SolidColorBrush(ParseColor(entry[2])))
             {
@@ -218,9 +216,17 @@ internal sealed partial class Launcher
             };
             if (dev) icon.SetResourceReference(ActionIcon.InkProperty, "DevInk");
             row.Children.Add(iconBadge);
-            var label = new TextBlock { Text = entry[0], VerticalAlignment = VerticalAlignment.Center };
+            var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            label.Children.Add(new TextBlock { Text = entry[0] });
+            label.Children.Add(badge);
             Grid.SetColumn(label, 1);
             row.Children.Add(label);
+            if (edition != null)
+            {
+                var open = OpenEditionButton(edition);
+                Grid.SetColumn(open, 2);
+                row.Children.Add(open);
+            }
             var item = new ListBoxItem { Content = row, Uid = entry[0], Tag = edition, IsEnabled = edition != null };
             WireActionIcon(item, icon);
             if (edition != null) item.ToolTip = edition.Folder + (edition.Patcher == null ? "" : "\n" + edition.Patcher);
@@ -240,6 +246,18 @@ internal sealed partial class Launcher
         View<TextBlock>("SharedBuild").Text = shared.Length < 2 ? T("SharedDefault")
             : String.Format(T("SharedEditions"), String.Join(", ", shared.Take(shared.Length - 1)), shared.Last());
         UpdateControls();
+    }
+
+    // Opens this edition without changing the selected one.
+    private Button OpenEditionButton(Edition edition)
+    {
+        string name = String.Format(T("OpenEditionName"), edition.Name);
+        var button = new Button { Content = T("OpenEdition"), Style = (Style)window.Resources["Compact"], MinHeight = 26,
+            Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, -4, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = name };
+        AutomationProperties.SetName(button, name);
+        button.Click += async (s, e) => await RunDiscordStep(true, edition);
+        ObserveControl(button);
+        return button;
     }
 
     private static Edition FindEdition(string name, string folder, string processName)
@@ -324,11 +342,20 @@ internal sealed partial class Launcher
         var list = View<ItemsControl>("PluginList");
         list.Items.Clear();
         var empty = View<TextBlock>("PluginEmpty");
-        empty.Text = T(pluginScan == null ? "LoadingPlugins" : "NoPlugins");
+        string search = View<TextBox>("PluginSearch").Text.Trim();
+        empty.Text = pluginScan == null ? T("LoadingPlugins") : pluginScan.Entries.Count != 0 && search.Length != 0
+            ? String.Format(T("NoPluginMatch"), search) : T("NoPlugins");
         if (pluginScan != null)
-            foreach (var entry in pluginScan.Entries) AddPlugin(entry.Path, entry.Name);
+            foreach (var entry in pluginScan.Entries)
+                if (Matches(entry.Name, search) || Matches(Path.GetFileName(entry.Path), search)) AddPlugin(entry.Path, entry.Name);
         empty.Visibility = list.Items.Count == 0 && pluginInventoryNotice == null ? Visibility.Visible : Visibility.Collapsed;
         UpdateNotice();
+    }
+
+    // Capitals and accents do not matter.
+    private static bool Matches(string text, string search)
+    {
+        return CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, search, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
     }
 
     private static PluginScan ScanPlugins(string root)
