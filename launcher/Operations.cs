@@ -136,8 +136,10 @@ internal sealed partial class Launcher
         foreach (string name in new[] { "FullSetup", "RetrySetup", "StopCommand", "FinishInput", "UpdateAll", "SaveWork", "RestoreWork", "UpdateOnly",
             "InjectOnly", "CloseDiscordStep", "OpenDiscordStep", "CheckTools", "SetupAll", "SetupGit", "SetupNode", "SetupPnpm" })
             View<Button>(name).Content = T(name);
-        foreach (string name in new[] { "ToolsTitle", "ToolsHint", "EncodingTitle", "EncodingHint", "StepTitle", "AdvancedTitle", "TerminalHint", "UninjectLabel", "UpdateAllHint", "SetupSeparate" })
+        foreach (string name in new[] { "ToolsTitle", "ToolsHint", "EncodingTitle", "EncodingHint", "StepTitle", "ChangesTitle", "AdvancedTitle", "TerminalHint", "UninjectLabel", "UpdateAllHint", "SetupSeparate" })
             View<TextBlock>(name).Text = T(name);
+        View<TextBox>("PluginSearch").Tag = T("PluginSearch");
+        AutomationProperties.SetName(View<TextBox>("PluginSearch"), T("PluginSearch").TrimEnd('…'));
         View<TextBlock>("TerminalLabel").Text = T("TerminalButton");
         AutomationProperties.SetName(View<Button>("TerminalButton"), T("TerminalButton"));
         AutomationProperties.SetName(View<Button>("Uninject"), T("UninjectLabel"));

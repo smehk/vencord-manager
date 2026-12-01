@@ -173,9 +173,10 @@ internal sealed partial class Launcher
         }
     }
 
-    private async Task OpenDiscord(Edition target)
+    private async Task OpenDiscord(Edition target, bool show = false)
     {
-        if (ProbeDiscord(target)) return;
+        // Starting Discord again brings its existing window to the front, even from the notification area.
+        if (ProbeDiscord(target) && !show) return;
         string updater = Path.Combine(target.Folder, "Update.exe");
         if (File.Exists(updater))
         {
@@ -188,7 +189,7 @@ internal sealed partial class Launcher
                     if (launch != null && (!await Task.Run(() => launch.WaitForExit(3000)) || launch.ExitCode == 0)) return;
             }
             catch (Win32Exception) { }
-            if (ProbeDiscord(target)) return;
+            if (ProbeDiscord(target) && !show) return;
         }
         using (Process.Start(new ProcessStartInfo(target.Executable)
         {
@@ -196,14 +197,14 @@ internal sealed partial class Launcher
         })) { }
     }
 
-    private Task RunDiscordStep(bool open)
+    private Task RunDiscordStep(bool open, Edition edition = null)
     {
-        var target = SelectedTarget();
+        var target = edition ?? SelectedTarget();
         if (target == null) { ReportNotice("ChooseEdition"); return Task.FromResult(0); }
         return InWorkflow(async () =>
         {
             target = ValidateEdition(target);
-            if (open) await OpenDiscord(target);
+            if (open) await OpenDiscord(target, true);
             else await CloseDiscord(target);
             ReportNotice(open ? "DiscordOpened" : "DiscordClosed", target.Name);
         }, false);

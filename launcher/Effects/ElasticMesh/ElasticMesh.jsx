@@ -626,6 +626,10 @@ const ElasticMesh = ({
     const turnMatrix = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     const mesh = {
       patches: [],
+      letters: [],
+      gaps: new Float32Array(0),
+      bandSize: 1,
+      bandTop: 0,
       part: new Uint8Array(0),
       held: -1,
       bond: 52,
@@ -663,6 +667,8 @@ const ElasticMesh = ({
       sdf: new Float32Array(0),
       owners: new Float32Array(0),
       parts: [],
+      solid: false,
+      rowGap: 1,
       clock: settingsRef.current.intro && !reduce ? 0 : 10,
       colorKey: '',
       color: [0.31, 0.42, 1],
@@ -825,7 +831,224 @@ const ElasticMesh = ({
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.part), gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indexData, gl.STATIC_DRAW);
+      buildOutlines(split && state.solid);
       writeDynamic();
+    };
+
+    // Left and right edge of each letter on a few rows, attached to its mesh so that they follow its deformation.
+    const buildOutlines = solid => {
+      mesh.letters = [];
+      if (!solid) return;
+      const { patches, height } = mesh;
+      mesh.bandSize = Math.max(1.5, height / 64);
+      // Pulled letters can leave the canvas a little.
+      mesh.bandTop = -height / 2;
+      const bands = Math.ceil((2 * height) / mesh.bandSize);
+      mesh.letters = patches
+        .map(patch => {
+          const { rows } = state.parts[patch.id - 1];
+          const cell = new Int32Array(rows.length * 2);
+          const u = new Float32Array(rows.length * 2);
+          const v = new Float32Array(rows.length * 2);
+          rows.forEach((row, index) => {
+            [row.left, row.right].forEach((px, side) => {
+              const gx = (px - patch.left) / patch.sx;
+              const gy = (row.y - patch.top) / patch.sy;
+              const i = clamp(Math.floor(gx), 0, patch.cols - 2);
+              const j = clamp(Math.floor(gy), 0, patch.rows - 2);
+              const p = index * 2 + side;
+              cell[p] = patch.start + j * patch.cols + i;
+              u[p] = gx - i;
+              v[p] = gy - j;
+            });
+          });
+          return {
+            id: patch.id,
+            start: patch.start,
+            end: patch.start + patch.cols * patch.rows,
+            cols: patch.cols,
+            restLeft: state.parts[patch.id - 1].left,
+            restRight: state.parts[patch.id - 1].right,
+            lines: rows.map(row => row.y),
+            cell,
+            u,
+            v,
+            low: new Float32Array(bands),
+            high: new Float32Array(bands),
+            first: 0,
+            last: -1,
+            left: 0,
+            right: 0,
+            shift: 0,
+            hit: -1
+          };
+        })
+        .filter(letter => letter.lines.length > 0)
+        .sort((a, b) => a.restLeft + a.restRight - b.restLeft - b.restRight);
+      const n = mesh.letters.length;
+      mesh.gaps = new Float32Array(n * n);
+      for (const letter of mesh.letters) traceOutline(letter);
+      for (let a = 0; a < n; a++) {
+        for (let b = a + 1; b < n; b++) {
+          const overlap = outlineOverlap(mesh.letters[a], mesh.letters[b], 0);
+          // Never more room than the letters already have at rest, so a still title stays exactly in place.
+          mesh.gaps[a * n + b] = overlap === -Infinity ? 1.5 : Math.min(1.5, -overlap - 0.25);
+        }
+      }
+    };
+
+    const markBands = (letter, x0, y0, x1, y1) => {
+      const { bandTop, bandSize } = mesh;
+      const { low, high } = letter;
+      const a = (y0 - bandTop) / bandSize;
+      const b = (y1 - bandTop) / bandSize;
+      const from = clamp(Math.floor(Math.min(a, b)), 0, low.length - 1);
+      const to = clamp(Math.floor(Math.max(a, b)), 0, low.length - 1);
+      const span = b - a;
+      for (let k = from; k <= to; k++) {
+        const t = Math.abs(span) < 0.001 ? 1 : clamp((k + 0.5 - a) / span, 0, 1);
+        const px = x0 + (x1 - x0) * t;
+        if (px < low[k]) low[k] = px;
+        if (px > high[k]) high[k] = px;
+      }
+      if (from < letter.first) letter.first = from;
+      if (to > letter.last) letter.last = to;
+    };
+
+    const traceOutline = letter => {
+      const { x, y } = mesh;
+      const { cell, u, v, cols, lines, low, high } = letter;
+      low.fill(Infinity);
+      high.fill(-Infinity);
+      letter.first = low.length;
+      letter.last = -1;
+      letter.shift = 0;
+      letter.hit = -1;
+      for (let side = 0; side < 2; side++) {
+        let beforeX = 0;
+        let beforeY = 0;
+        for (let row = 0; row < lines.length; row++) {
+          const p = row * 2 + side;
+          const k = cell[p];
+          const a = (1 - u[p]) * (1 - v[p]);
+          const b = u[p] * (1 - v[p]);
+          const c = (1 - u[p]) * v[p];
+          const d = u[p] * v[p];
+          const px = a * x[k] + b * x[k + 1] + c * x[k + cols] + d * x[k + cols + 1];
+          const py = a * y[k] + b * y[k + 1] + c * y[k + cols] + d * y[k + cols + 1];
+          // The dot of an "i" is not joined to its stem.
+          if (row > 0 && lines[row] - lines[row - 1] <= state.rowGap) markBands(letter, beforeX, beforeY, px, py);
+          else markBands(letter, px, py, px, py);
+          beforeX = px;
+          beforeY = py;
+        }
+      }
+      letter.left = Infinity;
+      letter.right = -Infinity;
+      for (let k = letter.first; k <= letter.last; k++) {
+        if (low[k] < letter.left) letter.left = low[k];
+        if (high[k] > letter.right) letter.right = high[k];
+      }
+    };
+
+    // How far "a", on the left, enters "b". -Infinity when they share no height.
+    const outlineOverlap = (a, b, gap) => {
+      let overlap = -Infinity;
+      const from = Math.max(a.first, b.first);
+      const to = Math.min(a.last, b.last);
+      for (let k = from; k <= to; k++) {
+        const value = a.high[k] - b.low[k];
+        if (value > overlap) overlap = value;
+      }
+      return overlap === -Infinity ? overlap : overlap + a.shift - b.shift + gap;
+    };
+
+    const averageSpeed = letter => {
+      let sum = 0;
+      for (let k = letter.start; k < letter.end; k++) sum += mesh.vx[k];
+      return sum / (letter.end - letter.start);
+    };
+
+    const addSpeed = (letter, speed) => {
+      for (let k = letter.start; k < letter.end; k++) mesh.vx[k] += speed;
+    };
+
+    // Letters keep their order: one that touches another pushes it aside, which can push the next one.
+    const pushLetters = () => {
+      const { letters, gaps } = mesh;
+      const n = letters.length;
+      if (n < 2) return;
+      for (const letter of letters) traceOutline(letter);
+      const enters = (a, b) => {
+        const gap = gaps[a * n + b];
+        if (letters[a].right + letters[a].shift + gap <= letters[b].left + letters[b].shift) return 0;
+        return Math.max(0, outlineOverlap(letters[a], letters[b], gap));
+      };
+      const held = letters.findIndex(letter => letter.id === mesh.held);
+      const contacts = [];
+      if (held >= 0) {
+        // The held letter follows the pointer, so only the others give way, one after the other.
+        for (let b = held + 1; b < n; b++) {
+          let most = 0;
+          for (let a = held; a < b; a++) {
+            const depth = enters(a, b);
+            if (depth > most) {
+              most = depth;
+              letters[b].hit = a;
+            }
+          }
+          letters[b].shift += most;
+        }
+        for (let a = held - 1; a >= 0; a--) {
+          let most = 0;
+          for (let b = held; b > a; b--) {
+            const depth = enters(a, b);
+            if (depth > most) {
+              most = depth;
+              letters[a].hit = b;
+            }
+          }
+          letters[a].shift -= most;
+        }
+      } else {
+        for (let pass = 0; pass < 4; pass++) {
+          let moved = false;
+          for (let a = 0; a < n - 1; a++) {
+            for (let b = a + 1; b < Math.min(n, a + 4); b++) {
+              const depth = enters(a, b);
+              if (depth <= 0.001) continue;
+              letters[a].shift -= depth / 2;
+              letters[b].shift += depth / 2;
+              if (pass === 0) contacts.push(a, b);
+              moved = true;
+            }
+          }
+          if (!moved) break;
+        }
+      }
+      for (const letter of letters) {
+        if (!letter.shift) continue;
+        // A bounded step avoids a jump when a letter comes down beside another one.
+        const step = clamp(letter.shift, -2, 2);
+        for (let k = letter.start; k < letter.end; k++) mesh.x[k] += step;
+      }
+      // Touching letters stop moving towards each other, otherwise they would shake.
+      if (held >= 0) {
+        for (let distance = 1; distance < n; distance++) {
+          for (const index of [held + distance, held - distance]) {
+            const letter = letters[index];
+            if (!letter || letter.hit < 0) continue;
+            const missing = averageSpeed(letters[letter.hit]) - averageSpeed(letter);
+            if (index > held ? missing > 0 : missing < 0) addSpeed(letter, missing);
+          }
+        }
+      }
+      for (let i = 0; i < contacts.length; i += 2) {
+        const closing = averageSpeed(letters[contacts[i]]) - averageSpeed(letters[contacts[i + 1]]);
+        if (closing <= 0) continue;
+        addSpeed(letters[contacts[i]], -closing / 2);
+        addSpeed(letters[contacts[i + 1]], closing / 2);
+      }
     };
 
     const writeDynamic = () => {
@@ -1019,13 +1242,20 @@ const ElasticMesh = ({
         right: 0,
         bottom: 0,
         size: 0,
-        delay: 0
+        delay: 0,
+        rows: []
       }));
+      const rowStep = Math.max(1, Math.round(fh / 64));
       for (let i = 0; i < count; i++) {
         const part = parts[labels[i] - 1];
         if (!part) continue;
         const x = i % fw;
         const y = (i - x) / fw;
+        if (y % rowStep === 0) {
+          const row = part.rows[part.rows.length - 1];
+          if (row && row.line === y) row.right = (x + 1) / scale;
+          else part.rows.push({ line: y, y: (y + 0.5) / scale, left: x / scale, right: (x + 1) / scale });
+        }
         part.x += x;
         part.y += y;
         part.size++;
@@ -1087,6 +1317,9 @@ const ElasticMesh = ({
       state.sdf = sdf;
       state.owners = owners;
       state.parts = parts;
+      // Joined scripts overlap on purpose: only separate letters push each other.
+      state.solid = !!stamps && parts.length > 1 && parts.length <= 64;
+      state.rowGap = (rowStep / scale) * 1.6;
       partData.fill(0);
       parts.slice(0, 64).forEach((part, index) => {
         partData[index * 4] = part.x / width;
@@ -1387,6 +1620,7 @@ const ElasticMesh = ({
         let steps = 0;
         while (state.accumulator >= STEP && steps < 40) {
           energy = solve(STEP, s);
+          pushLetters();
           state.accumulator -= STEP;
           steps++;
         }

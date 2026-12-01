@@ -229,7 +229,7 @@ internal sealed partial class Launcher
 
     private static Border ImportWell(UIElement content)
     {
-        var well = new Border { Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 16, 0, 0), Child = content };
+        var well = new Border { Uid = "Well", Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 16, 0, 0), Child = content };
         well.SetResourceReference(Border.CornerRadiusProperty, "RadiusMedium");
         well.SetResourceReference(Border.BackgroundProperty, "Control");
         return well;

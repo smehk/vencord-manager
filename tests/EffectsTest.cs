@@ -56,6 +56,62 @@ internal static class EffectsTest
         if (movedOthers > 2) throw new Exception("Pulling one letter moved the others");
         if (returned > 2) throw new Exception("The released letter did not return");
         await RequireRest(web, 11);
+        // Upright letters: none hangs over its neighbour, so an empty column always separates them.
+        type.GetMethod("SetTitle", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(surface, new object[] { 5, "HMNHM", 24, Colors.HotPink });
+        await Task.Delay(4000);
+        await PushLetters(surface, web, send);
+    }
+
+    // Pulls a letter sideways, slowly then at once: its neighbours must be pushed, never covered, then come back.
+    private static async Task PushLetters(Grid surface, dynamic web, Action<string, double, double> send)
+    {
+        int[] rest = await LetterTops(web);
+        var letters = Letters(rest);
+        double scale = rest.Length / surface.ActualWidth, y = surface.ActualHeight / 2;
+        // The last letter to the left, the first one to the right, then one in the middle to each side.
+        foreach (var pull in new[] { new[] { letters.Count - 1, -1, 20 }, new[] { 0, 1, 20 }, new[] { letters.Count / 2, 1, 1 }, new[] { letters.Count / 2, -1, 1 } })
+        {
+            int[] letter = letters[pull[0]];
+            // On the stem, which has ink at the middle height.
+            double x = (pull[1] < 0 ? letter[1] - 3 * scale : letter[0] + 3 * scale) / scale;
+            send("pointermove", x, y);
+            await Task.Delay(60);
+            send("pointerdown", x, y);
+            for (int i = 1; i <= pull[2]; i++) { send("pointermove", x + pull[1] * 18.0 * i / pull[2], y); await Task.Delay(20); }
+            await Task.Delay(900);
+            await Pixels(web, "11-pousse-" + pull[0] + (pull[1] < 0 ? "-gauche" : "-droite"));
+            var pushed = Letters(await LetterTops(web));
+            int held = pull[0], next = held + pull[1];
+            if (pushed.Count != letters.Count) throw new Exception("Letters overlap when letter " + held + " is pulled: " + pushed.Count + " left out of " + letters.Count);
+            int side = pull[1] < 0 ? 0 : 1;
+            double moved = (pushed[held][side] - letters[held][side]) * pull[1] / scale, given = (pushed[next][side] - letters[next][side]) * pull[1] / scale;
+            send("pointerup", x + pull[1] * 18, y);
+            send("pointerleave", -1, -1);
+            await Task.Delay(2800);
+            int[] back = await LetterTops(web);
+            int off = 0;
+            for (int i = 0; i < rest.Length; i++) if (rest[i] >= 0 && back[i] >= 0) off = Math.Max(off, Math.Abs(rest[i] - back[i]));
+            var home = Letters(back);
+            Console.WriteLine("Elastic Mesh : lettre {0} tirée de {1:F0} px, voisine poussée de {2:F0} px, {3} lettres séparées, écart au retour {4} px", held, moved, given, pushed.Count, off);
+            if (moved < 4) throw new Exception("The pulled letter did not move sideways: " + held);
+            if (given < 2) throw new Exception("The neighbour was not pushed by letter " + held);
+            if (home.Count != letters.Count || Math.Abs(home[next][0] - letters[next][0]) > 1) throw new Exception("The pushed letters did not come back");
+            await RequireRest(web, 11);
+        }
+    }
+
+    // First and last column of each run of ink.
+    private static List<int[]> Letters(int[] tops)
+    {
+        var found = new List<int[]>();
+        for (int x = 0; x < tops.Length; x++)
+        {
+            if (tops[x] < 0) continue;
+            int start = x;
+            while (x + 1 < tops.Length && tops[x + 1] >= 0) x++;
+            if (x - start > 1) found.Add(new[] { start, x });
+        }
+        return found;
     }
 
     // Hovers, holds and releases: the title must react to each, then come back exactly to rest.
@@ -73,8 +129,13 @@ internal static class EffectsTest
         // Longer than the usual 2.4 s of animation: holding still must keep the title alive.
         await Task.Delay(3000);
         int[] held = await Pixels(web, scene + "-maintien");
-        await Task.Delay(130);
-        int[] later = await Pixels(web, scene + "-maintien2");
+        // Random effects pause now and then: one still moment is not a stopped title.
+        int[] later = held;
+        for (int i = 0; i < 10 && Difference(held, later) < 60; i++)
+        {
+            await Task.Delay(130);
+            later = await Pixels(web, scene + "-maintien2");
+        }
         await RequireSmooth(web, scene);
         send("pointerup", surface.ActualWidth * .55, y0);
         await Task.Delay(120);

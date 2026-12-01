@@ -141,6 +141,9 @@ Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de 
 - **Taille fixe** : `ResizeMode="CanMinimize"` et `ResizeBorderThickness="0"`. `FitWindow` réduit seulement une fenêtre trop grande pour l'écran. `DpiChanged` remonte aussi depuis les effets : ne réagir qu'à celui de la fenêtre.
 - **Textes** : ils passent à la ligne par défaut, aussi dans les boutons et les listes (`ContentPresenter.Resources`). `tests/TextFit.cs` cherche les textes coupés sur les pages (4 langues, 3 tailles) et dans les fenêtres de question, d'erreur et d'import.
 - **Échelle visuelle** (`Launcher.xaml`) : rayons `RadiusSmall/Medium/Large` et textes `TextCaption` à `TextDisplay`. Contours clavier : `KeyboardCue`, `PillCue` et `CompactCue` (leur rayon ne dépasse pas la moitié de la hauteur).
+- **Protection des dossiers de Windows** (`ErrorHelp.cs`) : l'accès contrôlé aux dossiers peut empêcher l'app d'écrire dans `Documents\Vencord`. `FolderIsProtected` lit le registre et fait un petit essai d'écriture, puis affiche `VCM-WIN-10`. **Ne jamais contourner cette protection** (pas de copie par un autre programme). Une app autorisée doit être redémarrée.
+- **Elastic Mesh** : `pushLetters` mesure les bords des lettres bande par bande et pousse les voisines sans changer leur ordre. Les écritures liées ne sont pas concernées (`state.solid`).
+- **Éditions de Discord** : l'état est sous le nom, et chaque édition présente a un bouton Ouvrir (`RunDiscordStep(true, edition)`). Il ne change pas l'édition choisie.
 - **Messages** : les clés de `GoodNotices` (`Operations.cs`) s'affichent en vert, les autres en orange.
 
 ### Installateur et publication (29/11/2026)
