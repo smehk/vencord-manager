@@ -58,7 +58,7 @@ internal sealed partial class Launcher
         consoleArt = new ConsoleBackdrop();
         AttachConsoleBackdrop(host, consoleArt);
         Grid.SetRowSpan(consoleArt, 2);
-        consoleArt.SizeChanged += (s,e) => consoleArt.Clip = new RectangleGeometry(new Rect(e.NewSize), 10, 10);
+        consoleArt.SizeChanged += (s,e) => consoleArt.Clip = new RectangleGeometry(new Rect(e.NewSize), 11, 11);
 
         consoleBackgroundTitle = View<TextBlock>("SceneHeading");
         consoleBackgroundChoice = View<ComboBox>("SceneChoice");
@@ -92,7 +92,7 @@ internal sealed partial class Launcher
         consolePreview = new ConsoleBackdrop();
         AttachConsoleBackdrop(preview, consolePreview);
         var terminal = View<Grid>("SceneTerminal");
-        terminal.SizeChanged += (s,e) => terminal.Clip = new RectangleGeometry(new Rect(e.NewSize), 9, 9);
+        terminal.SizeChanged += (s,e) => terminal.Clip = new RectangleGeometry(new Rect(e.NewSize), 11, 11);
         var layout = View<Grid>("SceneLayout");
         var frame = View<Border>("SceneFrame");
         layout.SizeChanged += (s,e) =>
@@ -104,13 +104,7 @@ internal sealed partial class Launcher
             frame.Margin = stacked ? new Thickness(0,12,0,0) : new Thickness(16,0,0,0);
         };
         foreach (Color tint in sceneSwatches)
-        {
-            var chip = new System.Windows.Shapes.Ellipse { Width=14, Height=14, Fill=new SolidColorBrush(tint) };
-            var button = new Button { Content=chip, Width=22, Padding=new Thickness(0), Style=(Style)window.Resources["Compact"], Background=Brushes.Transparent, ToolTip=AccentHex(tint) };
-            AutomationProperties.SetName(button, AccentHex(tint));
-            button.Click += (s,e) => { consoleColors[consoleBackground]=tint; UpdateConsoleBackground(true); };
-            View<WrapPanel>("SceneSwatches").Children.Add(button);
-        }
+            AddSwatch("SceneSwatches", tint, color => { consoleColors[consoleBackground]=color; UpdateConsoleBackground(true); });
         var slider = View<Slider>("SceneBrightness");
         ElasticSlider.Apply(slider, null);
         slider.ValueChanged += (s,e) =>
@@ -170,6 +164,7 @@ internal sealed partial class Launcher
     {
         syncingConsoleBackground = true;
         consoleBackgroundTitle.Text = T("ConsoleBackground");
+        View<TextBlock>("ScenePreviewTitle").Text = T("ConsoleTitle");
         consoleBackgroundChoice.ItemsSource = new[] { T("ConsoleBackgroundNone"), "Neon Glyphs", "Holo Mosaic", "Crystalized Ball", "Micro Slats", "Shape Waves", "CRT Warp", "Plasma Wave" };
         consoleBackgroundChoice.SelectedIndex = consoleBackground;
         consoleColorButton.ToolTip = T("ConsoleBackgroundColor");
@@ -201,12 +196,7 @@ internal sealed partial class Launcher
         View<System.Windows.Shapes.Ellipse>("SceneLiveDot").Fill = choice == 0 ? (Brush)window.FindResource("Muted") : brush;
         View<Slider>("SceneBrightness").Background = brush;
         View<Slider>("SceneBrightness").Value = sceneBrightness[choice];
-        foreach (Button swatch in View<WrapPanel>("SceneSwatches").Children)
-        {
-            var dot = (System.Windows.Shapes.Ellipse)swatch.Content;
-            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"Text");
-            dot.StrokeThickness = ((SolidColorBrush)dot.Fill).Color == consoleColors[choice] ? 2 : 0;
-        }
+        MarkSwatches("SceneSwatches", consoleColors[choice]);
         RefreshSceneBrightness();
         RefreshTitleEffect();
         consoleArt.SetEffect(SceneEffects[choice], consolePresets[choice], consoleColors[choice]);

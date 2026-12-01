@@ -80,7 +80,7 @@ internal sealed partial class Launcher
             var actual = ValidateEdition(target);
             bool matches = remove ? !actual.Patched && File.Exists(Path.Combine(actual.Resources, "app.asar")) :
                 actual.Patched && String.Equals(actual.Patcher, expected, StringComparison.OrdinalIgnoreCase);
-            if (result.Code != 0 || !matches) throw new InvalidOperationException(T("InstallerFailed"));
+            if (result.Code != 0 || !matches) throw new CommandException(T("InstallerFailed"), result, "VencordInstallerCli");
             ReportNotice(remove ? "UninstallVerified" : "InstallVerified", target.Name);
             if (!remove)
             {

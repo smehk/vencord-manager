@@ -195,6 +195,30 @@ internal sealed partial class Launcher
         SavePreferences();
     }
 
+    // One size and one selection mark for every row of ready-made colors.
+    private void AddSwatch(string panel, Color tint, Action<Color> choose)
+    {
+        string name = AccentHex(tint);
+        var button = new Button { Uid = "Quiet", Width = 28, Height = 28, MinHeight = 28, Padding = new Thickness(0), ToolTip = name,
+            Style = (Style)window.Resources["Round"], Content = new System.Windows.Shapes.Ellipse { Fill = new SolidColorBrush(tint) } };
+        AutomationProperties.SetName(button, name);
+        button.Click += (s, e) => choose(tint);
+        View<WrapPanel>(panel).Children.Add(button);
+    }
+
+    private void MarkSwatches(string panel, Color? chosen)
+    {
+        foreach (Button button in View<WrapPanel>(panel).Children)
+        {
+            var dot = (System.Windows.Shapes.Ellipse)button.Content;
+            bool selected = chosen.HasValue && ((SolidColorBrush)dot.Fill).Color == chosen.Value;
+            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
+            dot.StrokeThickness = selected ? 2 : 0;
+            dot.Width = dot.Height = selected ? 24 : 16;
+            AutomationProperties.SetItemStatus(button, selected ? T("AccentActive") : "");
+        }
+    }
+
     private void TranslateAccentPicker()
     {
         var silver = View<Button>("SilverAccentButton");

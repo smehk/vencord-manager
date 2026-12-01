@@ -44,8 +44,8 @@ internal sealed partial class Launcher
             var slide = new TranslateTransform();
             var content = View<Grid>("UpdateContent");
             content.RenderTransform = slide;
-            motion.Play(content, 260, p => slide.Y = 14 * (1 - p));
-            FadeLayer("UpdatePage", true, 200);
+            motion.Play(content, CalmMotion, p => slide.Y = 12 * (1 - p));
+            FadeLayer("UpdatePage", true, CalmMotion);
         }
         View<Button>("UpdateInstall").Focus();
     }
@@ -54,7 +54,7 @@ internal sealed partial class Launcher
     private void LeaveUpdatePage()
     {
         if (installingUpdate) { CancelOperation(); return; }
-        FadeLayer("UpdatePage", false, 150);
+        FadeLayer("UpdatePage", false, QuickMotion);
         View<Button>(currentPage).Focus();
     }
 
@@ -119,7 +119,7 @@ internal sealed partial class Launcher
         var update = availableUpdate;
         if (update == null)
         {
-            if (UpdatePageOpen && !installingUpdate) FadeLayer("UpdatePage", false, 150);
+            if (UpdatePageOpen && !installingUpdate) FadeLayer("UpdatePage", false, QuickMotion);
             return;
         }
         View<TextBlock>("UpdateTitle").Text = T("UpdateTitle");

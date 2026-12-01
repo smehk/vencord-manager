@@ -23,7 +23,7 @@ try {
 
     $references = @('WindowsBase', 'PresentationCore', 'PresentationFramework') |
         ForEach-Object { "/reference:$framework\WPF\$_.dll" }
-    & $compiler /nologo "/out:$harness" "/reference:$framework\System.Xaml.dll" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll @references (Join-Path $PSScriptRoot 'SmokeTests.cs')
+    & $compiler /nologo "/out:$harness" "/reference:$framework\System.Xaml.dll" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll @references (Join-Path $PSScriptRoot 'SmokeTests.cs') (Join-Path $PSScriptRoot 'TextFit.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation des tests.' }
 
     & $harness $binary $scratch $stub

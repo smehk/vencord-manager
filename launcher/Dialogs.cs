@@ -21,14 +21,23 @@ internal sealed partial class Launcher
         // The first paragraph is the question, the rest is detail.
         int split = message.IndexOf("\n\n", StringComparison.Ordinal);
         var body = new StackPanel();
-        body.Children.Add(DialogText(split < 0 ? message : message.Substring(0, split), 15, "Text"));
+        body.Children.Add(DialogHeading(split < 0 ? message : message.Substring(0, split)));
         if (split >= 0)
         {
             var detail = DialogText(message.Substring(split + 2), 13, "Muted");
-            detail.Margin = new Thickness(0, 10, 0, 0);
+            detail.Margin = new Thickness(0, 8, 0, 0);
             body.Children.Add(detail);
         }
         return ShowDialogCard(body, message, primary, secondary, cancel);
+    }
+
+    // Every window starts with the same heading. A single sentence used as a title takes no final period.
+    private static TextBlock DialogHeading(string text)
+    {
+        if (text.EndsWith(".") && text.IndexOf(". ", StringComparison.Ordinal) < 0) text = text.TrimEnd('.');
+        var heading = DialogText(text, 16, "Text");
+        heading.FontWeight = FontWeights.SemiBold;
+        return heading;
     }
 
     private static TextBlock DialogText(string text, double size, string role)
@@ -54,7 +63,7 @@ internal sealed partial class Launcher
         dialog.SetResourceReference(Control.ForegroundProperty, "Text");
         TextOptions.SetTextRenderingMode(dialog, TextRenderingMode.Grayscale);
 
-        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, -4, 0) };
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, -4, 0) };
         string result = cancel;
         // The main action comes last, where the eye ends.
         foreach (string key in new[] { cancel, secondary, primary })
@@ -63,8 +72,8 @@ internal sealed partial class Launcher
             string choice = key;
             var button = new Button
             {
-                Content = T(choice), Margin = new Thickness(4, 8, 4, 0), Padding = new Thickness(18, 7, 18, 7),
-                MinHeight = 38, MinWidth = 96, IsCancel = choice == cancel, Style = (Style)window.Resources["Pill"]
+                Content = T(choice), Margin = new Thickness(4, 8, 4, 0), Padding = new Thickness(16, 6, 16, 6),
+                MinHeight = 36, MinWidth = 96, IsCancel = choice == cancel, Style = (Style)window.Resources["Pill"]
             };
             if (choice == (primary ?? cancel))
             {
@@ -77,16 +86,24 @@ internal sealed partial class Launcher
             if (choice == cancel) dialog.Loaded += (s, e) => button.Focus();
         }
 
-        var body = new StackPanel { Margin = new Thickness(22) };
-        body.Children.Add(content);
+        var body = new StackPanel { Margin = new Thickness(24) };
+        // A long content scrolls, so the buttons always stay on the screen.
+        var scroll = new ScrollViewer { Content = content, MaxHeight = Math.Max(160, window.ActualHeight - 215), Focusable = false,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            FocusVisualStyle = (Style)window.Resources["KeyboardCue"] };
+        AutomationProperties.SetName(scroll, name);
+        dialog.Loaded += (s, e) => scroll.Focusable = scroll.ScrollableHeight > 0;
+        body.Children.Add(scroll);
         body.Children.Add(buttons);
 
         // The shadow sits on its own layer: an effect on the card would blur its text.
-        var depth = new Border { CornerRadius = new CornerRadius(18), Margin = new Thickness(shadow),
+        var depth = new Border { Margin = new Thickness(shadow),
             Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Direction = 270, Opacity = .55 } };
         depth.SetResourceReference(Border.BackgroundProperty, "Side");
-        var card = new Border { CornerRadius = new CornerRadius(18), Margin = new Thickness(shadow), BorderThickness = new Thickness(1.25), Child = body };
+        depth.SetResourceReference(Border.CornerRadiusProperty, "RadiusLarge");
+        var card = new Border { Margin = new Thickness(shadow), BorderThickness = new Thickness(1), Child = body };
         card.SetResourceReference(Border.BackgroundProperty, "Side");
+        card.SetResourceReference(Border.CornerRadiusProperty, "RadiusLarge");
         card.SetResourceReference(Border.BorderBrushProperty, "Line");
         var surface = new Grid { RenderTransformOrigin = new Point(.5, .5) };
         surface.Children.Add(depth);
@@ -95,19 +112,19 @@ internal sealed partial class Launcher
         surface.RenderTransform = zoom;
         surface.Opacity = 0;
         dialog.Content = surface;
-        dialog.Loaded += (s, e) => motion.Play(surface, 170, p =>
+        dialog.Loaded += (s, e) => motion.Play(surface, QuickMotion, p =>
         {
             surface.Opacity = p;
             zoom.ScaleX = zoom.ScaleY = .96 + .04 * p;
         });
 
         openDialogs++;
-        FadeLayer("Scrim", true, 150);
+        FadeLayer("Scrim", true, QuickMotion);
         try { dialog.ShowDialog(); }
         finally
         {
             motion.Cancel(surface);
-            if (--openDialogs == 0) FadeLayer("Scrim", false, 150);
+            if (--openDialogs == 0) FadeLayer("Scrim", false, QuickMotion);
             QueueUpdatePage();
         }
         return result;
@@ -138,6 +155,7 @@ internal sealed partial class Launcher
         var path = DialogText(selection.Root, 12, "Text");
         path.FontFamily = new FontFamily("Consolas");
         path.FlowDirection = FlowDirection.LeftToRight;
+        path.HorizontalAlignment = HorizontalAlignment.Left;
         path.Margin = new Thickness(0, 3, 0, 0);
         target.Children.Add(path);
         body.Children.Add(ImportWell(target));
@@ -165,7 +183,7 @@ internal sealed partial class Launcher
         else AddIssues(reasons, selection);
         body.Children.Add(ImportWell(reasons));
         var help = DialogText(T("PluginIssueHelp"), 13, "Muted");
-        help.Margin = new Thickness(0, 14, 0, 0);
+        help.Margin = new Thickness(0, 16, 0, 0);
         body.Children.Add(help);
         ShowDialogCard(body, title, null, null, "PluginIssueClose");
     }
@@ -194,17 +212,16 @@ internal sealed partial class Launcher
     private FrameworkElement ImportHeader(string title, string detail)
     {
         var header = new DockPanel();
-        var tile = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 14, 0),
+        var tile = new Border { Width = 40, Height = 40, Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Top, Child = CreateActionIcon(IconKind.FolderOpen, 20, "Text") };
         ((FrameworkElement)tile.Child).HorizontalAlignment = HorizontalAlignment.Center;
         ((FrameworkElement)tile.Child).VerticalAlignment = VerticalAlignment.Center;
         tile.SetResourceReference(Border.BackgroundProperty, "Control");
+        tile.SetResourceReference(Border.CornerRadiusProperty, "RadiusMedium");
         DockPanel.SetDock(tile, Dock.Left);
         header.Children.Add(tile);
         var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var label = DialogText(title, 17, "Text");
-        label.FontWeight = FontWeights.SemiBold;
-        heading.Children.Add(label);
+        heading.Children.Add(DialogHeading(title));
         if (detail != null) heading.Children.Add(DialogText(detail, 12, "Muted"));
         header.Children.Add(heading);
         return header;
@@ -212,16 +229,16 @@ internal sealed partial class Launcher
 
     private static Border ImportWell(UIElement content)
     {
-        var well = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 11, 14, 11),
-            Margin = new Thickness(0, 14, 0, 0), Child = content };
+        var well = new Border { Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 16, 0, 0), Child = content };
+        well.SetResourceReference(Border.CornerRadiusProperty, "RadiusMedium");
         well.SetResourceReference(Border.BackgroundProperty, "Control");
         return well;
     }
 
     private static FrameworkElement ImportSign(string text)
     {
-        var trust = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
-        var sign = new Path { Width = 16, Height = 16, Stretch = Stretch.Uniform, StrokeThickness = 1.5, Margin = new Thickness(0, 1, 9, 0),
+        var trust = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var sign = new Path { Width = 16, Height = 16, Stretch = Stretch.Uniform, StrokeThickness = 1.5, Margin = new Thickness(0, 1, 8, 0),
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
             VerticalAlignment = VerticalAlignment.Top, SnapsToDevicePixels = false, Data = Geometry.Parse("M12,3 L22,20 H2 Z M12,10 V14 M12,17 V17.01") };
         sign.SetResourceReference(Shape.StrokeProperty, "Warning");

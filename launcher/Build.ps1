@@ -1,4 +1,4 @@
-param([string] $OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'Vencord Manager.exe'))
+param([string] $OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'VencordManager.exe'))
 
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'

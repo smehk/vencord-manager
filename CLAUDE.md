@@ -7,7 +7,7 @@ Langue du projet : **français** (README, messages de commit, libellés des rég
 ## Structure du dossier
 
 ```
-vc/                          Dépôt Git local (sans remote), auteur smehk
+vc/                          Dépôt Git → smehk/vencord-manager, auteur smehk
 ├── launcher/                Code source de Vencord Manager (C# / WPF, .NET Framework 4.x)
 │   ├── Launcher.cs          Fenêtre, préférences, état global (classe partielle Launcher)
 │   ├── Launcher.xaml        Interface (embarquée comme ressource)
@@ -24,15 +24,19 @@ vc/                          Dépôt Git local (sans remote), auteur smehk
 │   ├── Build.ps1            Compilation avec csc.exe du framework Windows (pas de .csproj)
 │   └── Effects/             Effets visuels React (react-bits, ogl) bundlés par esbuild
 │                            en un seul scene.html, affichés via WebView2 (sdk/ = DLL WebView2)
+├── docs/                    Images du README
+├── installer/               Script Inno Setup (VencordManager.iss) de l'installateur
 ├── tests/                   Tests de fumée : faux client Discord (DiscordFixture.cs) + SmokeTests.cs
 │   └── Run.ps1              Compile l'exe puis lance 4 scénarios
 ├── vencord-userplugins/     Dépôt Git séparé → https://github.com/smehk/vencord-userplugins (GPL-3.0)
 ├── work/                    Brouillons, ignoré par Git (/work/ dans .gitignore)
-│   ├── vencord-manager-downloads/  Dépôt Git → smehk/vencord-manager-downloads (releases de l'exe)
-│   ├── notify/, lastOnline/, autoWatch/  Anciennes versions de travail (avec original.tsx)
-│   ├── sevenBess/           Plugin « 7bess » (auteur 0fau) : en cours, pas encore publié
-│   ├── test-*.cjs           Scripts de test Node pour certains plugins
-│   └── *.exe                Anciennes compilations intermédiaires du Manager
+│   ├── LISEZ-MOI.txt        Guide du dossier (pour un débutant)
+│   ├── vencord-manager-downloads/  Dépôt Git → smehk/vencord-manager-downloads (releases de l'exe). Ne pas déplacer ni renommer.
+│   ├── plugins/             Plugins en travail
+│   │   ├── notify/, lastOnline/, autoWatch/  Anciennes versions de travail (avec original.tsx)
+│   │   ├── sevenBess/       Plugin « 7bess » (auteur 0fau) : en cours, pas encore publié
+│   │   └── tests/           test-*.cjs : scripts de test Node (à lancer depuis la racine de vc)
+│   └── outils/              build-only.cmd (compile sans tester), build-emoji-lite.ps1
 ├── VencordManager.exe       Build courant (ignoré par Git)
 ├── Tester Vencord Manager.cmd   → tests/Run.ps1
 └── Préparer une mise à jour.cmd → Build.ps1 vers work/vencord-manager-downloads/
@@ -86,7 +90,7 @@ Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de 
 - **Éditions Discord** (`Workspace.cs`) : Stable, PTB, Canary et Dev dans `%LOCALAPPDATA%\Discord*\app-*\resources`. L'édition est « patchée » si `_app.asar` existe. Le chemin du `patcher.js` utilisé est lu dans le `require("…")` du shim `app.asar`. Une édition est « Installée » si ce chemin correspond à `<repo>\dist\patcher.js`.
 - **Appliquer** (`DiscordOperations.cs`) : build (sauf avec « Appliquer le build existant »), puis téléchargement de `VencordInstallerCli.exe`, mis en cache 7 jours dans `%LOCALAPPDATA%\VencordLauncher\installer`. Discord est fermé (CloseMainWindow, puis Kill après 1,5 s, abandon à 5 s). Ensuite `--install --location <dossier>` est lancé avec `VENCORD_USER_DATA_DIR=<repo>` et `VENCORD_DEV_INSTALL=1`. Le résultat est vérifié en relisant le shim, puis Discord est relancé via `Update.exe --processStart`. Cette étape n'est pas annulable (`installerWriting`).
 - **Git** (`GitOperations.cs`) : avant la mise à jour, un `git stash push --include-untracked` est créé avec le libellé « Vencord Manager backup <guid> » (option `autoStash`). Viennent ensuite `fetch` + `merge --ff-only`, puis `stash apply --index`. Les stashes déjà restaurés sont listés dans `restored-git.txt`. « Tout mettre à jour » enchaîne pull, install, build et apply.
-- **Plugins** (`Workspace.cs`, `PluginImport.cs`, `UiverseControls.cs`) : scan de `src/userplugins` (dossier avec `index.ts(x)/js(x)` ou fichier unique) et lecture du `name:` dans `definePlugin({`. L'import se fait par glisser-déposer (dossier, fichier, `.zip`, `.rar`, `.7z`) ou avec un sélecteur de dossier. La copie passe par un dossier temporaire `.vcm-import-*`, refuse les écrasements et ignore `.git` et `node_modules`. Le préfixe `.vencord-disabled-` est reconnu, mais **aucune interface ne permet d'activer ou de désactiver un plugin** pour l'instant.
+- **Plugins** (`Workspace.cs`, `PluginImport.cs`, `UiverseControls.cs`) : scan de `src/userplugins` (dossier avec `index.ts(x)/js(x)` ou fichier unique) et lecture du `name:` dans `definePlugin({`. L'import se fait par glisser-déposer (dossier, fichier, `.zip`, `.rar`, `.7z`) ou avec un sélecteur de dossier. La copie passe par un dossier temporaire `.vcm-import-*`, refuse les écrasements et ignore `.git` et `node_modules`. Le préfixe `.vencord-disabled-` marque un plugin mis de côté : un bouton permet de le réactiver, mais **rien ne permet de désactiver un plugin à la demande**.
 - **Auto-mise à jour** (`AppUpdates.cs`) : au chargement, l'API GitHub `releases/latest` de `smehk/vencord-manager-downloads` est interrogée. L'asset doit venir de github.com et avoir un digest sha256. Le téléchargement est vérifié (taille, hash, ProductName, version). Le programme se copie ensuite en `vcm-update.exe` dans `%TEMP%\vcm-up-*` et se relance avec `--apply-release <pid> <cible> <version> <digest>`. L'exe est remplacé par `File.Replace` avec retour en arrière en cas d'échec.
 - **Apparence** : `Appearance.cs` (palettes sombre/claire, animations via `motion`), `AccentPicker.cs` (accent personnalisé ou argent), `ActionIcons.cs` (icônes vectorielles animées), `UiverseControls.cs` (switch jour/nuit, champ de commande).
 - **Effets** : `ConsoleBackdrop` est une grille qui héberge un `WebView2CompositionControl` chargé avec `scene.html` (React). Les échanges passent par `PostWebMessageAsJson` : `{effect,preset,color,dark}`, `{brightness}` et des événements pointeur. Effets 1 à 4 : fonds de console (NeonGlyphs, HoloMosaic, CrystalizedBall, MicroSlats). Effet 6 : titre animé (Particle Text, ASCII Text, Magnet Letters, Glitch Text, Liquid Ripple, Elastic Mesh). L'id 5 n'est plus utilisé. `EffectFiles` extrait les DLL WebView2 embarquées dans `%LOCALAPPDATA%\VencordLauncher\effects-sdk\<sha256>`.
@@ -119,18 +123,25 @@ Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de 
 - **Fenêtres de question** (`Dialogs.cs`) : `Confirm`/`Ask` passent par `ShowDialogCard`, une fenêtre sans bordure. Le voile `Scrim` assombrit l'application. Le bouton principal a `Uid="Primary"`. L'import a sa propre carte (`ConfirmImport`).
 - **Glisser-déposer** (`PluginImport.cs`) : il fonctionne sur toute la fenêtre. **Ne jamais ouvrir de fenêtre modale dans `Drop`** : l'Explorateur garde son curseur tant que le gestionnaire n'a pas rendu la main. `ReceiveDrop` est donc lancé par `BeginInvoke`. `DragLeave` arrive aussi entre deux contrôles, d'où le délai `dropLeave` de 120 ms.
 - **Dossier animé** (`FolderArt.cs`) : portage WPF de uiverse.io/Cobp/mighty-pig-13 (MIT), avec la perspective calculée à la main.
-- **Page de mise à jour** (`UpdatePage.cs`) : elle s'ouvre seule quand une version est trouvée. Si une tâche ou une question est en cours, elle attend (`updatePagePending`). « Plus tard » la ferme jusqu'au prochain démarrage ou à la prochaine vérification, et le bouton de la barre de titre la rouvre. Elle affiche le texte de la release GitHub sans liens ni images : **il faut donc y écrire les nouveautés**. Pour l'instant, `publish.yml` y met un texte fixe.
+- **Page de mise à jour** (`UpdatePage.cs`) : elle s'ouvre seule quand une version est trouvée. Si une tâche ou une question est en cours, elle attend (`updatePagePending`). « Plus tard » la ferme jusqu'au prochain démarrage ou à la prochaine vérification, et le bouton de la barre de titre la rouvre. Elle affiche le texte de la release GitHub sans liens ni images. Ce texte vient de `installer/NOUVEAUTES.md` : **à réécrire avant chaque publication**. Sa première ligne doit contenir le numéro de version, sinon `publish.yml` refuse de publier.
 - **Elastic Mesh** : un maillage par lettre (`aPart`/`vPart`, 64 lettres au plus). Les écritures liées, comme l'arabe, sont découpées par forme séparée. `pad`/`inset` (20 px) laisse de la place pour tirer une lettre. La sortie de la souris arrive par l'événement `blur`. `EffectsTest --titles` vérifie qu'une seule lettre bouge, puis revient.
 - **Analyse avant l'import** (`PluginInspection.cs`) : rien n'est copié avant `InspectPlugins`, puis la confirmation.
   - Elle cherche les plugins jusqu'à 3 niveaux de dossiers. Un ZIP dont les fichiers sont à la racine devient **un dossier au nom du ZIP**, nettoyé par `CleanPluginName` (`(1)`, `-main`…). Un `index.*` n'est donc jamais copié à la racine de `userplugins`.
   - `MissingImport` suit les imports relatifs depuis l'index et `native`. Un fichier manquant bloque l'ajout, car il casserait la compilation de Vencord. Vérifié sur 188 vrais plugins, sans refus par erreur.
   - Les `.zip` sont ouverts en .NET. Les `.rar` et `.7z` passent par `System32\tar.exe` (les vieux Windows 10 peuvent ne pas lire certains formats : l'utilisateur voit alors un message). Tout est extrait dans `%TEMP%\vcm-import-<guid>`, avec un maximum de 200 Mo et 5 000 éléments, et sans écriture hors du dossier.
   - Les raisons de refus sont les clés `PluginIssue*` de `Words.cs`.
+- **Filets de sécurité** (`PluginRecovery.cs`) : si `pnpm build` échoue, `BrokenPlugins` lit les blocs `[ERROR]` d'esbuild, nomme le plugin et propose de le mettre de côté (préfixe `.vencord-disabled-`), puis relance la compilation. Le bouton **Réactiver** de la page Plugins le remet en place. `FindVencordFolder` retrouve Vencord depuis son dossier parent ou un sous-dossier. Un dossier non vide sans `.git` ni `package.json` valide est refusé. Si `node_modules` manque, les dépendances sont installées avant la compilation.
+- **Fichiers mal placés** (`MisplacedItems`, `PluginRecovery.cs`) : avant chaque compilation, l'app cherche dans `userplugins` ce qui casse vraiment Vencord (vérifié par de vraies compilations) : `index.tsx` seul (**même complet**), code sans plugin, `.md`, `.zip`, dossier sans index. Elle propose de les déplacer dans `userplugins/.fichiers-retires/<date>`, ignoré par Git et Vencord. `index.ts` et `.css` seuls sont sans danger.
+- **Aide sur les erreurs** (`ErrorHelp.cs`) : `ExplainError` lit le message, le code de sortie et la sortie (`CommandException`). **La première règle qui correspond gagne** : causes précises d'abord, règles `-00` de chaque outil à la fin. Chaque texte `Help*` de `Words.cs` contient l'explication, `\n`, puis la solution. Pour ajouter une erreur : une règle, un texte en 4 langues et un cas dans `TestErrorHelp`. Les codes `VCM-…` ne doivent pas changer. Le rapport est affiché en entier, masqué par `Redact`, limité à 1 900 caractères et jamais envoyé automatiquement.
 - **Sélecteur de dossier** (`FolderPicker.cs`) : fenêtre Windows moderne, par COM.
-- **Couleur du titre** (`ColorPicker.cs`) : sélecteur maison (carré saturation/luminosité, teinte, code hexadécimal) dans un `Popup`. Il remplace `ColorDialog` et sert aussi au fond de console. La couleur change en direct et n'est enregistrée qu'à la fermeture. **WPF verrouille les pinceaux placés dans `Resources`** : il faut en créer un nouveau, jamais modifier l'ancien. `Uid="Raised"` donne à un bouton un fond visible sur une carte.
+- **Couleur du titre** (`ColorPicker.cs`) : sélecteur maison (carré saturation/luminosité, teinte, code hexadécimal) dans un `Popup`. Il remplace `ColorDialog` et sert aussi au fond de console. La couleur change en direct et n'est enregistrée qu'à la fermeture. **WPF verrouille les pinceaux placés dans `Resources`** : il faut en créer un nouveau, jamais modifier l'ancien.
 - **Tous les titres** : environ 60 images/s (mesuré par `EffectsTest --titles`) et 20 px de marge. Ils bougent à l'apparition et sous la souris, puis reviennent à un état net et immobile. `restful` ajoute ce comportement à Particle, ASCII et Glitch Text. Réglages ajoutés : `spacing`, `maxCount`, `heatRange` et `heatStart` (Particle), `textSize` (ASCII : contours nets remplis de caractères). `useFittedSize` réduit les textes trop longs. Les fonds de console restent à 24 images/s.
 - **Titres maison** (`launcher/Effects/Titles/`) : `magnetLetters.js` (style 2) remplace Shuffle et `liquidRipple.js` (style 4) remplace Tech Text, aux mêmes positions pour garder les préférences. `TitleCanvas.jsx` gère le canevas et la souris. Pour tous les titres, la scène n'a pas de limite de durée : **ils doivent donc cesser eux-mêmes de demander des images au repos** (vérifié par le test). GSAP n'est plus une dépendance. `EffectsTest --titles` vérifie le survol, le clic maintenu, le relâchement et le retour au repos (`VCM_TITLE_SHOTS` enregistre les images).
-- Un bouton créé dans un bloc caché doit avoir son `Background` dans le XAML : `ObserveControl` ne le peint qu'une fois son modèle chargé.
+- `ObserveControl` applique le modèle des contrôles, même dans un bloc caché. Un bouton posé sur une carte reçoit seul un fond visible (`IsOnCard`), et `Uid="Quiet"` le rend transparent.
+- **Taille fixe** : `ResizeMode="CanMinimize"` et `ResizeBorderThickness="0"`. `FitWindow` réduit seulement une fenêtre trop grande pour l'écran. `DpiChanged` remonte aussi depuis les effets : ne réagir qu'à celui de la fenêtre.
+- **Textes** : ils passent à la ligne par défaut, aussi dans les boutons et les listes (`ContentPresenter.Resources`). `tests/TextFit.cs` cherche les textes coupés sur les pages (4 langues, 3 tailles) et dans les fenêtres de question, d'erreur et d'import.
+- **Échelle visuelle** (`Launcher.xaml`) : rayons `RadiusSmall/Medium/Large` et textes `TextCaption` à `TextDisplay`. Contours clavier : `KeyboardCue`, `PillCue` et `CompactCue` (leur rayon ne dépasse pas la moitié de la hauteur).
+- **Messages** : les clés de `GoodNotices` (`Operations.cs`) s'affichent en vert, les autres en orange.
 
 ### Installateur et publication (29/11/2026)
 - `installer/VencordManager.iss` (Inno Setup 6.1+, UTF-8 avec BOM) : installation **par utilisateur** dans `%LOCALAPPDATA%\Programs\Vencord Manager` (`PrivilegesRequired=lowest`), pour que la mise à jour automatique puisse remplacer l'exe sans droits administrateur. Il crée les raccourcis et le désinstalleur, et installe WebView2 (bootstrapper Microsoft) seulement s'il manque. **Ne jamais changer `AppId`.**
@@ -139,7 +150,7 @@ Une seule classe `Launcher`, **partielle**, répartie sur les fichiers `.cs` de 
 - PowerShell (5 et 7) : pas d'apostrophe typographique (’) dans une chaîne entre apostrophes droites, ni dans les `.ps1` ni dans le workflow.
 
 ### Compiler et piéger les erreurs
-- `Compiler Vencord Manager.cmd` (à la racine) lance les tests puis recompile `VencordManager.exe` à la racine, puis l'ouvre. Le Manager doit être fermé. `work\build-only.cmd` compile sans tester.
+- `Compiler Vencord Manager.cmd` (à la racine) lance les tests puis recompile `VencordManager.exe` à la racine, puis l'ouvre. Le Manager doit être fermé. `work\outils\build-only.cmd` compile sans tester.
 - **PowerShell 5 : jamais d'apostrophe typographique (’) dans une chaîne entre apostrophes droites** dans les `.ps1`. Il la prend pour la fin de la chaîne et tout le script devient illisible.
 - Résolu (29/11/2026) : l'`ObjectDisposedException` de `EffectsTest --titles` sur ASCII Text venait du test. Après un plantage du processus de rendu, `ConsoleBackdrop` jette la vue et en recrée une, mais le test scriptait encore l'ancienne. Le test reprend maintenant la nouvelle vue et affiche la cause (« vue WebView2 recréée »). L'app n'avait pas de bug.
 

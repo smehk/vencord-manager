@@ -219,7 +219,6 @@ internal sealed partial class Launcher
         {
             string label = T("SettingsCategory"+i);
             ((ListBoxItem)View<ListBox>("CategoryFilter").Items[i - 1]).Content = label;
-            View<TextBlock>("CategoryHeading"+i).Text = label;
         }
         TranslateConsoleBackground();
         TranslateOperations();
@@ -257,6 +256,9 @@ internal sealed partial class Launcher
     private async Task ExecuteWorkflow(Func<Task> run, bool requiresRepo)
     {
         busy = true;
+        Exception failure = null;
+        string failedStage = null;
+        lastCommand = null;
         operation = new CancellationTokenSource();
         if (clearBefore) ResetLog();
         noticeKey = noticeDetail = null;
@@ -283,6 +285,8 @@ internal sealed partial class Launcher
         catch (Exception error)
         {
             string stage = StatusLabel();
+            failure = error;
+            failedStage = stage;
             string next = T(statusKey == "Building" ? "BuildRetry" : statusKey == "Installing" ? "InstallRetry" : "ActionRetry");
             SetStatus("Failed");
             if (setupStep != 0) ReportNotice("SetupFailed", SetupProgressLabel() + " · " + error.Message);
@@ -301,6 +305,8 @@ internal sealed partial class Launcher
             if (closeAfterTask) QueueClose();
             else QueueUpdatePage();
         }
+        // The update page explains its own errors.
+        if (failure != null && !closeAfterTask && !installingUpdate) QueueErrorHelp(failure, failedStage, run, requiresRepo);
     }
 
     private void QueueClose()

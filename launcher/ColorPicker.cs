@@ -32,7 +32,7 @@ internal sealed class ColorPicker
         for (int step = 0; step <= 6; step++) spectrum.GradientStops.Add(new GradientStop(FromHsv(step * 60, 1, 1), step / 6.0));
         spectrum.Freeze();
 
-        var rounded = new RectangleGeometry(new Rect(0, 0, FieldWidth, FieldHeight), 10, 10);
+        var rounded = new RectangleGeometry(new Rect(0, 0, FieldWidth, FieldHeight), 8, 8);
         rounded.Freeze();
         var colors = new Grid { Clip = rounded };
         colors.Children.Add(new Rectangle { Fill = hueBrush });
@@ -70,18 +70,20 @@ internal sealed class ColorPicker
         hex = new TextBox { Style = (Style)window.FindResource("Field"), MaxLength = 7, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(8, 0, 0, 0) };
         hex.KeyDown += (s, e) => { if (e.Key == Key.Enter) { CommitHex(); e.Handled = true; } };
         hex.LostKeyboardFocus += (s, e) => CommitHex();
-        var chip = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = currentBrush, BorderThickness = new Thickness(1.25) };
+        var chip = new Border { Width = 36, Height = 36, Background = currentBrush, BorderThickness = new Thickness(1) };
+        chip.SetResourceReference(Border.CornerRadiusProperty, "RadiusSmall");
         chip.SetResourceReference(Border.BorderBrushProperty, "OutlineRest");
         var bottom = new DockPanel();
         DockPanel.SetDock(chip, Dock.Left);
         bottom.Children.Add(chip);
         bottom.Children.Add(hex);
 
-        var body = new StackPanel { Margin = new Thickness(14) };
+        var body = new StackPanel { Margin = new Thickness(16) };
         body.Children.Add(field);
         body.Children.Add(hueSlider);
         body.Children.Add(bottom);
-        var card = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1.25), Margin = new Thickness(0, 6, 0, 0), Child = body };
+        var card = new Border { BorderThickness = new Thickness(1), Margin = new Thickness(0, 4, 0, 0), Child = body };
+        card.SetResourceReference(Border.CornerRadiusProperty, "RadiusLarge");
         card.Resources.MergedDictionaries.Add(window.Resources);
         card.SetResourceReference(Border.BackgroundProperty, "Side");
         card.SetResourceReference(Border.BorderBrushProperty, "Line");
