@@ -161,7 +161,7 @@ internal sealed partial class Launcher
                 face.Background = background = new SolidColorBrush();
             }
             bool rail = control.Name == "Home" || control.Name == "Plugins" || control.Name == "Settings";
-            bool main = control.Name == "Apply" || control.Name == "FullSetup";
+            bool main = control.Name == "Apply" || control.Name == "FullSetup" || control.Uid == "Primary";
             bool folder = control.Uid == "PluginFolder";
             bool activeSilver = control.Name == "SilverAccentButton" && useSilverAccent;
             bool on = check != null && check.IsChecked == true;
@@ -169,7 +169,7 @@ internal sealed partial class Launcher
             bool selected = item != null && item.IsSelected;
             Color tint = BrushColor("Accent");
             Color surface = BrushColor(control.Name == "Uninject" ? "DangerControl" :
-                check != null || folder || control.Name == "CheckTools" ? "ToggleOff" : "Control");
+                check != null || folder || control.Uid == "Raised" || control.Name == "CheckTools" ? "ToggleOff" : "Control");
             Color fill = main ? tint : on ? Mix(BrushColor("Base"), BrushColor("AccentInk"), .55) : selected || activeRail ? Mix(surface, tint, .23) : surface;
             bool hovered = control.IsMouseOver && control.IsEnabled;
             bool active = on || selected || activeRail || activeSilver;

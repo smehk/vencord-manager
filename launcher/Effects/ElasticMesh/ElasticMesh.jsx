@@ -9,12 +9,15 @@ in vec2 aPosition;
 in vec2 aRest;
 in vec4 aStrain;
 in vec3 aDent;
+in float aPart;
 uniform vec2 uViewport;
 uniform vec2 uOffset;
 out vec2 vRest;
 out vec4 vStrain;
 out vec3 vDent;
+flat out float vPart;
 void main() {
+  vPart = aPart;
   vRest = aRest;
   vStrain = aStrain;
   vDent = aDent;
@@ -27,6 +30,7 @@ precision highp float;
 in vec2 vRest;
 in vec4 vStrain;
 in vec3 vDent;
+flat in float vPart;
 uniform sampler2D uField;
 uniform vec3 uShadowColor;
 uniform float uShadow;
@@ -48,9 +52,8 @@ float owner(vec2 rest) {
 }
 
 vec3 settle(vec2 rest) {
-  if (uClock > 9.0) return vec3(rest, 1.0);
-  float id = owner(rest);
-  if (id < 0.5 || id > 64.5) return vec3(rest, 1.0);
+  float id = floor(vPart + 0.5);
+  if (uClock > 9.0 || id < 0.5) return vec3(rest, step(abs(owner(rest) - id), 0.5));
   vec4 part = uParts[int(id) - 1];
   float presence = arrival(part.z);
   float size = max(mix(0.5, 1.0, presence), 0.05);
@@ -69,6 +72,7 @@ precision highp float;
 in vec2 vRest;
 in vec4 vStrain;
 in vec3 vDent;
+flat in float vPart;
 uniform sampler2D uField;
 uniform sampler2D uSlope;
 uniform sampler2D uPaint;
@@ -97,9 +101,8 @@ float owner(vec2 rest) {
 }
 
 vec3 settle(vec2 rest) {
-  if (uClock > 9.0) return vec3(rest, 1.0);
-  float id = owner(rest);
-  if (id < 0.5 || id > 64.5) return vec3(rest, 1.0);
+  float id = floor(vPart + 0.5);
+  if (uClock > 9.0 || id < 0.5) return vec3(rest, step(abs(owner(rest) - id), 0.5));
   vec4 part = uParts[int(id) - 1];
   float presence = arrival(part.z);
   float size = max(mix(0.5, 1.0, presence), 0.05);
@@ -237,6 +240,25 @@ const STEP = 1 / 480;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+// Scripts whose letters never join, so each one can be drawn (and pulled) on its own.
+export const SEPARATE =
+  /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}]*$/u;
+
+// Splits a line into letters placed side by side, with a little air so inflated neighbours do not touch.
+const layoutLine = (ctx, line, size) => {
+  const glyphs = [];
+  let prefix = '';
+  for (const { segment } of new Intl.Segmenter().segment(line)) {
+    const m = ctx.measureText(segment);
+    const x = ctx.measureText(prefix).width + glyphs.length * size * 0.03;
+    glyphs.push({ segment, x, left: x - m.actualBoundingBoxLeft, right: x + m.actualBoundingBoxRight });
+    prefix += segment;
+  }
+  const left = glyphs.length ? Math.min(...glyphs.map(g => g.left)) : 0;
+  const right = glyphs.length ? Math.max(...glyphs.map(g => g.right)) : 1;
+  return { glyphs, left, width: Math.max(1, right - left) };
+};
+
 const compile = (gl, type, source) => {
   const shader = gl.createShader(type);
   if (!shader) return null;
@@ -258,6 +280,7 @@ const link = (gl, fragmentSource) => {
   gl.bindAttribLocation(program, 1, 'aRest');
   gl.bindAttribLocation(program, 2, 'aStrain');
   gl.bindAttribLocation(program, 3, 'aDent');
+  gl.bindAttribLocation(program, 4, 'aPart');
   gl.linkProgram(program);
   gl.deleteShader(vertex);
   gl.deleteShader(fragment);
@@ -487,6 +510,7 @@ const ElasticMesh = ({
   press = 0.5,
   shadow = 0.5,
   intro = true,
+  inset = 0,
   theme = 'dark',
   dpr,
   className = '',
@@ -513,6 +537,7 @@ const ElasticMesh = ({
     press: clamp(press, 0, 1),
     shadow: clamp(shadow, 0, 1),
     intro,
+    inset: Math.max(0, inset),
     light: theme === 'light',
     dpr
   };
@@ -575,12 +600,16 @@ const ElasticMesh = ({
 
     const vao = gl.createVertexArray();
     const restBuffer = gl.createBuffer();
+    const partBuffer = gl.createBuffer();
     const dynamicBuffer = gl.createBuffer();
     const indexBuffer = gl.createBuffer();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, restBuffer);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, partBuffer);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 36, 0);
@@ -596,8 +625,10 @@ const ElasticMesh = ({
     const partData = new Float32Array(256);
     const turnMatrix = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     const mesh = {
-      cols: 0,
-      rows: 0,
+      patches: [],
+      part: new Uint8Array(0),
+      held: -1,
+      bond: 52,
       spacing: 1,
       count: 0,
       indices: 0,
@@ -630,6 +661,7 @@ const ElasticMesh = ({
       fieldHeight: 1,
       fieldScale: 1,
       sdf: new Float32Array(0),
+      owners: new Float32Array(0),
       parts: [],
       clock: settingsRef.current.intro && !reduce ? 0 : 10,
       colorKey: '',
@@ -662,19 +694,56 @@ const ElasticMesh = ({
       return state.sdf[fy * state.fieldWidth + fx] || -1e6;
     };
 
+    const sampleOwner = (px, py) => {
+      const fx = clamp(Math.floor(px * state.fieldScale), 0, state.fieldWidth - 1);
+      const fy = clamp(Math.floor(py * state.fieldScale), 0, state.fieldHeight - 1);
+      return state.owners[fy * state.fieldWidth + fx] || 0;
+    };
+
+    // Short side of the area the text is fitted into, without the room kept around it for pulling.
+    const stage = () => Math.max(1, Math.min(state.width, state.height) - 2 * settingsRef.current.inset);
+
     const buildMesh = () => {
       const { width, height } = state;
-      const spacing = Math.max(7, Math.sqrt((width * height) / MAX_NODES));
-      const cols = Math.ceil(width / spacing) + 1;
-      const rows = Math.ceil(height / spacing) + 1;
-      const count = cols * rows;
-      const sx = width / (cols - 1);
-      const sy = height / (rows - 1);
-      mesh.cols = cols;
-      mesh.rows = rows;
+      const split = state.ready && state.parts.length > 0 && state.parts.length <= 64;
+      const extent = split
+        ? state.parts.reduce((sum, p) => sum + Math.max(p.right - p.left, p.bottom - p.top), 0) / state.parts.length
+        : 0;
+      mesh.bond = split ? clamp(extent * 1.3, 16, 52) : 52;
+      const spacing = Math.max(split ? Math.max(4, mesh.bond / 8) : 7, Math.sqrt((width * height) / MAX_NODES));
+      const margin = stage() * 0.14 + spacing * 3;
+      const areas = split
+        ? state.parts.map((p, index) => ({
+            id: index + 1,
+            left: p.left - margin,
+            top: p.top - margin,
+            right: p.right + margin,
+            bottom: p.bottom + margin
+          }))
+        : [{ id: 0, left: 0, top: 0, right: width, bottom: height }];
+      let count = 0;
+      const patches = areas.map(area => {
+        const cols = Math.ceil((area.right - area.left) / spacing) + 1;
+        const rows = Math.ceil((area.bottom - area.top) / spacing) + 1;
+        const patch = {
+          ...area,
+          start: count,
+          cols,
+          rows,
+          size: Math.max(area.right - area.left, area.bottom - area.top) - 2 * margin,
+          sx: (area.right - area.left) / (cols - 1),
+          sy: (area.bottom - area.top) / (rows - 1)
+        };
+        count += cols * rows;
+        return patch;
+      });
+      mesh.patches = patches;
+      mesh.held = -1;
+      state.pointer.down = false;
+      state.pointer.dragging = false;
       mesh.width = width;
       mesh.height = height;
-      mesh.spacing = (sx + sy) / 2;
+      mesh.spacing = spacing;
       mesh.count = count;
       mesh.restX = new Float32Array(count);
       mesh.restY = new Float32Array(count);
@@ -688,23 +757,10 @@ const ElasticMesh = ({
       mesh.gripX = new Float32Array(count);
       mesh.gripY = new Float32Array(count);
       mesh.active = new Uint8Array(count);
+      mesh.part = new Uint8Array(count);
       mesh.dynamic = new Float32Array(count * 9);
       const rest = new Float32Array(count * 2);
-      const reach = -2.5 * mesh.spacing;
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const k = j * cols + i;
-          const px = i * sx;
-          const py = j * sy;
-          mesh.restX[k] = px;
-          mesh.restY[k] = py;
-          mesh.x[k] = px;
-          mesh.y[k] = py;
-          rest[k * 2] = px / width;
-          rest[k * 2 + 1] = py / height;
-          mesh.active[k] = state.ready && sampleSdf(px, py) > reach ? 1 : 0;
-        }
-      }
+      const reach = -2.5 * spacing;
       const neighbors = new Int32Array(count * 8).fill(-1);
       const offsets = [
         [-1, 0],
@@ -716,67 +772,85 @@ const ElasticMesh = ({
         [-1, 1],
         [1, 1]
       ];
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const k = j * cols + i;
-          if (!mesh.active[k]) continue;
-          offsets.forEach(([di, dj], n) => {
-            const ni = i + di;
-            const nj = j + dj;
-            if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) return;
-            const nk = nj * cols + ni;
-            if (mesh.active[nk]) neighbors[k * 8 + n] = nk;
-          });
+      const quads = [];
+      for (const { id, start, cols, rows, left, top, sx, sy } of patches) {
+        for (let j = 0; j < rows; j++) {
+          for (let i = 0; i < cols; i++) {
+            const k = start + j * cols + i;
+            const px = left + i * sx;
+            const py = top + j * sy;
+            mesh.restX[k] = px;
+            mesh.restY[k] = py;
+            mesh.x[k] = px;
+            mesh.y[k] = py;
+            mesh.part[k] = id;
+            rest[k * 2] = px / width;
+            rest[k * 2 + 1] = py / height;
+            // A letter moves in one piece, dot and accent included.
+            mesh.active[k] = state.ready && (split || sampleSdf(px, py) > reach) ? 1 : 0;
+          }
+        }
+        for (let j = 0; j < rows; j++) {
+          for (let i = 0; i < cols; i++) {
+            const k = start + j * cols + i;
+            if (!mesh.active[k]) continue;
+            offsets.forEach(([di, dj], n) => {
+              const ni = i + di;
+              const nj = j + dj;
+              if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) return;
+              const nk = start + nj * cols + ni;
+              if (mesh.active[nk]) neighbors[k * 8 + n] = nk;
+            });
+          }
+        }
+        const near = k => state.ready && (split || sampleSdf(mesh.restX[k], mesh.restY[k]) > -margin);
+        for (let j = 0; j < rows - 1; j++) {
+          for (let i = 0; i < cols - 1; i++) {
+            const a = start + j * cols + i;
+            const b = a + 1;
+            const c = a + cols;
+            const d = c + 1;
+            if (near(a) || near(b) || near(c) || near(d)) quads.push(a, c, b, b, c, d);
+          }
         }
       }
       mesh.neighbors = neighbors;
       mesh.activeCount = mesh.active.reduce((total, flag) => total + flag, 0);
-      const margin = -(Math.min(width, height) * 0.14 + mesh.spacing * 3);
-      const near = new Uint8Array(count);
-      for (let k = 0; k < count; k++) near[k] = state.ready && sampleSdf(mesh.restX[k], mesh.restY[k]) > margin ? 1 : 0;
-      const quads = [];
-      for (let j = 0; j < rows - 1; j++) {
-        for (let i = 0; i < cols - 1; i++) {
-          const a = j * cols + i;
-          const b = a + 1;
-          const c = a + cols;
-          const d = c + 1;
-          if (near[a] || near[b] || near[c] || near[d]) quads.push(a, c, b, b, c, d);
-        }
-      }
       const indexData = count > 65535 ? new Uint32Array(quads) : new Uint16Array(quads);
       mesh.indexType = count > 65535 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
       mesh.indices = quads.length;
       gl.bindBuffer(gl.ARRAY_BUFFER, restBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, rest, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, partBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.part), gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indexData, gl.STATIC_DRAW);
       writeDynamic();
     };
 
     const writeDynamic = () => {
-      const { cols, rows, x, y, dent, dynamic, spacing } = mesh;
-      const sx = mesh.width / Math.max(1, cols - 1);
-      const sy = mesh.height / Math.max(1, rows - 1);
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const k = j * cols + i;
-          const l = i > 0 ? k - 1 : k;
-          const r = i < cols - 1 ? k + 1 : k;
-          const u = j > 0 ? k - cols : k;
-          const d = j < rows - 1 ? k + cols : k;
-          const spanX = (r - l) * sx || spacing;
-          const spanY = ((d - u) / cols) * sy || spacing;
-          const o = k * 9;
-          dynamic[o] = x[k];
-          dynamic[o + 1] = y[k];
-          dynamic[o + 2] = (x[r] - x[l]) / spanX;
-          dynamic[o + 3] = (y[r] - y[l]) / spanX;
-          dynamic[o + 4] = (x[d] - x[u]) / spanY;
-          dynamic[o + 5] = (y[d] - y[u]) / spanY;
-          dynamic[o + 6] = dent[k];
-          dynamic[o + 7] = (dent[r] - dent[l]) / spanX;
-          dynamic[o + 8] = (dent[d] - dent[u]) / spanY;
+      const { patches, x, y, dent, dynamic, spacing } = mesh;
+      for (const { start, cols, rows, sx, sy } of patches) {
+        for (let j = 0; j < rows; j++) {
+          for (let i = 0; i < cols; i++) {
+            const k = start + j * cols + i;
+            const l = i > 0 ? k - 1 : k;
+            const r = i < cols - 1 ? k + 1 : k;
+            const u = j > 0 ? k - cols : k;
+            const d = j < rows - 1 ? k + cols : k;
+            const spanX = (r - l) * sx || spacing;
+            const spanY = ((d - u) / cols) * sy || spacing;
+            const o = k * 9;
+            dynamic[o] = x[k];
+            dynamic[o + 1] = y[k];
+            dynamic[o + 2] = (x[r] - x[l]) / spanX;
+            dynamic[o + 3] = (y[r] - y[l]) / spanX;
+            dynamic[o + 4] = (x[d] - x[u]) / spanY;
+            dynamic[o + 5] = (y[d] - y[u]) / spanY;
+            dynamic[o + 6] = dent[k];
+            dynamic[o + 7] = (dent[r] - dent[l]) / spanX;
+            dynamic[o + 8] = (dent[d] - dent[u]) / spanY;
+          }
         }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
@@ -796,6 +870,9 @@ const ElasticMesh = ({
       const ctx = canvas2d.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
       let drawn = false;
+      let stamps = null;
+      const roomW = Math.max(8, fw - 2 * s.inset * scale);
+      const roomH = Math.max(8, fh - 2 * s.inset * scale);
       if (s.src) {
         const image = new Image();
         image.crossOrigin = 'anonymous';
@@ -807,7 +884,7 @@ const ElasticMesh = ({
           return;
         }
         if (token !== state.buildToken) return;
-        const fit = Math.min((fw * 0.78) / image.naturalWidth, (fh * 0.74) / image.naturalHeight);
+        const fit = Math.min((roomW * 0.78) / image.naturalWidth, (roomH * 0.74) / image.naturalHeight);
         const w = image.naturalWidth * fit;
         const h = image.naturalHeight * fit;
         ctx.drawImage(image, (fw - w) / 2, (fh - h) / 2, w, h);
@@ -818,26 +895,44 @@ const ElasticMesh = ({
         if (document.fonts) await document.fonts.load(`${weight} 100px ${family}`).catch(() => null);
         if (token !== state.buildToken) return;
         const lines = s.text.split('\n');
+        const separate = SEPARATE.test(s.text);
         ctx.font = `${weight} 100px ${family}`;
         let widest = 1;
         let ascent = 0;
         let descent = 0;
         for (const line of lines) {
           const m = ctx.measureText(line || ' ');
-          widest = Math.max(widest, m.actualBoundingBoxLeft + m.actualBoundingBoxRight);
+          widest = Math.max(
+            widest,
+            separate ? layoutLine(ctx, line, 100).width : m.actualBoundingBoxLeft + m.actualBoundingBoxRight
+          );
           ascent = Math.max(ascent, m.actualBoundingBoxAscent);
           descent = Math.max(descent, m.actualBoundingBoxDescent);
         }
         const lineHeight = 100 * 1.02;
         const blockHeight = ascent + descent + lineHeight * (lines.length - 1);
-        const size = Math.min((fw * 0.8) / widest, (fh * 0.7) / blockHeight) * 100;
+        const size = Math.min((roomW * 0.8) / widest, (roomH * 0.7) / blockHeight) * 100;
         ctx.font = `${weight} ${size}px ${family}`;
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
         const k = size / 100;
         const top = (fh - blockHeight * k) / 2 + ascent * k;
+        if (separate) {
+          stamps = [];
+          ctx.textAlign = 'left';
+        }
         lines.forEach((line, index) => {
+          if (separate) {
+            const row = layoutLine(ctx, line, size);
+            const origin = (fw - row.width) / 2 - row.left;
+            for (const { segment, x } of row.glyphs) {
+              const stamp = { segment, x: origin + x, y: top + index * lineHeight * k };
+              ctx.fillText(stamp.segment, stamp.x, stamp.y);
+              if (segment.trim()) stamps.push(stamp);
+            }
+            return;
+          }
           const m = ctx.measureText(line || ' ');
           const shift = (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
           ctx.fillText(line, fw / 2 + shift, top + index * lineHeight * k);
@@ -867,43 +962,81 @@ const ElasticMesh = ({
           mask[i] > 0.02 && mask[i] < 0.98 ? mask[i] - 0.5 : inside[i] > 0 ? inside[i] - 0.5 : 0.5 - outside[i];
       }
       const labels = new Int32Array(count);
-      const parts = [];
-      const queue = new Int32Array(count);
-      for (let start = 0; start < count; start++) {
-        if (!binary[start] || labels[start]) continue;
-        const id = parts.length + 1;
-        let head = 0;
-        let tail = 0;
-        let sumX = 0;
-        let sumY = 0;
-        let minX = Infinity;
-        queue[tail++] = start;
-        labels[start] = id;
-        while (head < tail) {
-          const i = queue[head++];
-          const x = i % fw;
-          const y = (i - x) / fw;
-          sumX += x;
-          sumY += y;
-          if (x < minX) minX = x;
-          if (x > 0 && binary[i - 1] && !labels[i - 1]) {
-            labels[i - 1] = id;
-            queue[tail++] = i - 1;
+      let found = 0;
+      if (stamps && stamps.length <= 64) {
+        // One label per letter, taken from that letter drawn alone: "i" keeps its dot, touching letters stay apart.
+        const alone = document.createElement('canvas');
+        alone.width = fw;
+        alone.height = fh;
+        const pen = alone.getContext('2d', { willReadFrequently: true });
+        if (!pen) return;
+        pen.font = ctx.font;
+        pen.fillStyle = '#ffffff';
+        pen.textBaseline = 'alphabetic';
+        const strongest = new Uint8Array(count);
+        for (const { segment, x, y } of stamps) {
+          pen.clearRect(0, 0, fw, fh);
+          pen.fillText(segment, x, y);
+          const ink = pen.getImageData(0, 0, fw, fh).data;
+          let used = false;
+          for (let i = 0; i < count; i++) {
+            const alpha = ink[i * 4 + 3];
+            if (!binary[i] || alpha <= strongest[i]) continue;
+            strongest[i] = alpha;
+            labels[i] = found + 1;
+            used = true;
           }
-          if (x < fw - 1 && binary[i + 1] && !labels[i + 1]) {
-            labels[i + 1] = id;
-            queue[tail++] = i + 1;
-          }
-          if (y > 0 && binary[i - fw] && !labels[i - fw]) {
-            labels[i - fw] = id;
-            queue[tail++] = i - fw;
-          }
-          if (y < fh - 1 && binary[i + fw] && !labels[i + fw]) {
-            labels[i + fw] = id;
-            queue[tail++] = i + fw;
+          if (used) found++;
+        }
+      } else {
+        const queue = new Int32Array(count);
+        for (let start = 0; start < count; start++) {
+          if (!binary[start] || labels[start]) continue;
+          const id = ++found;
+          let head = 0;
+          let tail = 0;
+          const visit = i => {
+            if (!binary[i] || labels[i]) return;
+            labels[i] = id;
+            queue[tail++] = i;
+          };
+          visit(start);
+          while (head < tail) {
+            const i = queue[head++];
+            const x = i % fw;
+            if (x > 0) visit(i - 1);
+            if (x < fw - 1) visit(i + 1);
+            if (i >= fw) visit(i - fw);
+            if (i < count - fw) visit(i + fw);
           }
         }
-        parts.push({ x: sumX / tail / scale, y: sumY / tail / scale, left: minX, size: tail, delay: 0 });
+      }
+      const parts = Array.from({ length: found }, () => ({
+        x: 0,
+        y: 0,
+        left: Infinity,
+        top: Infinity,
+        right: 0,
+        bottom: 0,
+        size: 0,
+        delay: 0
+      }));
+      for (let i = 0; i < count; i++) {
+        const part = parts[labels[i] - 1];
+        if (!part) continue;
+        const x = i % fw;
+        const y = (i - x) / fw;
+        part.x += x;
+        part.y += y;
+        part.size++;
+        part.left = Math.min(part.left, x / scale);
+        part.top = Math.min(part.top, y / scale);
+        part.right = Math.max(part.right, (x + 1) / scale);
+        part.bottom = Math.max(part.bottom, (y + 1) / scale);
+      }
+      for (const part of parts) {
+        part.x /= Math.max(1, part.size) * scale;
+        part.y /= Math.max(1, part.size) * scale;
       }
       const order = [...parts].sort((a, b) => a.left - b.left);
       const gap = order.length > 1 ? Math.min(0.07, 0.5 / (order.length - 1)) : 0;
@@ -913,7 +1046,7 @@ const ElasticMesh = ({
       const owners = parts.length <= 64 ? nearestLabels(labels, fw, fh) : new Float32Array(count);
       const solution = blurField(inflateField(binary, fw, fh), fw, fh, 2);
       const edges = blurField(signed, fw, fh, 2);
-      const shadowMask = blurField(binary, fw, fh, Math.max(4, Math.min(fw, fh) * 0.045));
+      const shadowMask = blurField(binary, fw, fh, Math.max(4, Math.min(roomW, roomH) * 0.045));
       const field = new Float32Array(count * 4);
       const sdf = new Float32Array(count);
       const heights = new Float32Array(count);
@@ -952,6 +1085,7 @@ const ElasticMesh = ({
       state.fieldHeight = fh;
       state.fieldScale = scale;
       state.sdf = sdf;
+      state.owners = owners;
       state.parts = parts;
       partData.fill(0);
       parts.slice(0, 64).forEach((part, index) => {
@@ -966,9 +1100,10 @@ const ElasticMesh = ({
 
     const solve = (dt, s) => {
       const { count, x, y, vx, vy, restX, restY, dent, dentV, active, neighbors, grip, gripX, gripY, spacing } = mesh;
+      const { part, held } = mesh;
       const firm = 0.4 + s.stiffness * 1.2;
       const anchor = 350 * firm * firm;
-      const couple = anchor * (52 / Math.sqrt(firm) / spacing) ** 2;
+      const couple = anchor * (mesh.bond / Math.sqrt(firm) / spacing) ** 2;
       const ratio = reduce ? 0.8 : 0.5 - s.wobble * 0.42;
       const damping = 2 * ratio * Math.sqrt(anchor);
       const dentAnchor = anchor * 1.4;
@@ -999,7 +1134,7 @@ const ElasticMesh = ({
           ay += couple * weight * (y[m] - restY[m] - uy);
           ad += dentCouple * weight * (dent[m] - dent[k]);
         }
-        if (pressPower > 0.001) {
+        if (pressPower > 0.001 && (held < 0 || part[k] === held)) {
           const dx = x[k] - hover.x;
           const dy = y[k] - hover.y;
           const falloff = Math.exp(-(dx * dx + dy * dy) * pressInv);
@@ -1029,7 +1164,7 @@ const ElasticMesh = ({
       const { pointer } = state;
       const { count, grip, gripX, gripY } = mesh;
       if (!pointer.dragging) return;
-      const limit = Math.max(20, Math.min(state.width, state.height) * (0.08 + s.stretch * 0.32));
+      const limit = Math.max(20, s.inset, stage() * (0.08 + s.stretch * 0.32));
       const dx = pointer.x - pointer.startX;
       const dy = pointer.y - pointer.startY;
       const length = Math.hypot(dx, dy);
@@ -1041,15 +1176,17 @@ const ElasticMesh = ({
       }
     };
 
-    const grab = (px, py, s) => {
-      const { count, x, y, grip, active } = mesh;
-      const radius = s.grabRadius * 0.3;
+    const grab = (px, py, s, id) => {
+      const { count, x, y, grip, active, part } = mesh;
+      const patch = mesh.patches.find(p => p.id === id);
+      const radius = id > 0 ? clamp(patch.size * 0.35, 5, s.grabRadius * 0.3) : s.grabRadius * 0.3;
+      mesh.held = id;
       const inv = 1 / (2 * radius * radius);
       mesh.anchorX = new Float32Array(count);
       mesh.anchorY = new Float32Array(count);
       let total = 0;
       for (let k = 0; k < count; k++) {
-        if (!active[k]) continue;
+        if (!active[k] || part[k] !== id) continue;
         const dx = x[k] - px;
         const dy = y[k] - py;
         const weight = Math.exp(-(dx * dx + dy * dy) * inv);
@@ -1063,16 +1200,17 @@ const ElasticMesh = ({
 
     const release = () => {
       mesh.grip.fill(0);
+      mesh.held = -1;
       state.pointer.dragging = false;
     };
 
-    const poke = (px, py, s) => {
-      const { count, x, y, vx, vy, dentV, active } = mesh;
+    const poke = (px, py, s, id) => {
+      const { count, x, y, vx, vy, dentV, active, part } = mesh;
       const radius = s.grabRadius;
       const inv = 1 / (2 * radius * radius);
       const strength = 0.4 + s.press;
       for (let k = 0; k < count; k++) {
-        if (!active[k]) continue;
+        if (!active[k] || part[k] !== id) continue;
         const dx = x[k] - px;
         const dy = y[k] - py;
         const falloff = Math.exp(-(dx * dx + dy * dy) * inv);
@@ -1082,26 +1220,31 @@ const ElasticMesh = ({
       }
     };
 
-    const onSurface = (px, py) => {
-      const { cols, rows, x, y, active, spacing } = mesh;
-      let best = Infinity;
-      let bestK = -1;
-      const range = Math.ceil(80 / spacing);
-      const ci = clamp(Math.round(px / (mesh.width / Math.max(1, cols - 1))), 0, cols - 1);
-      const cj = clamp(Math.round(py / (mesh.height / Math.max(1, rows - 1))), 0, rows - 1);
-      for (let j = Math.max(0, cj - range); j <= Math.min(rows - 1, cj + range); j++) {
-        for (let i = Math.max(0, ci - range); i <= Math.min(cols - 1, ci + range); i++) {
-          const k = j * cols + i;
+    // Letter under the point, following its current deformation, or -1.
+    const letterAt = (px, py) => {
+      const { patches, x, y, active, restX, restY } = mesh;
+      let hit = -1;
+      let depth = -4;
+      for (const { id, start, cols, rows } of patches) {
+        let best = Infinity;
+        let bestK = -1;
+        for (let k = start; k < start + cols * rows; k++) {
           if (!active[k]) continue;
-          const d = Math.hypot(x[k] - px, y[k] - py);
+          const d = (x[k] - px) ** 2 + (y[k] - py) ** 2;
           if (d < best) {
             best = d;
             bestK = k;
           }
         }
+        if (bestK < 0) continue;
+        const rx = restX[bestK] + px - x[bestK];
+        const ry = restY[bestK] + py - y[bestK];
+        const distance = sampleSdf(rx, ry);
+        if (distance <= depth || sampleOwner(rx, ry) !== id) continue;
+        depth = distance;
+        hit = id;
       }
-      if (bestK < 0) return false;
-      return sampleSdf(mesh.restX[bestK] + (px - x[bestK]), mesh.restY[bestK] + (py - y[bestK])) > -4;
+      return hit;
     };
 
     let resizePending = false;
@@ -1151,7 +1294,7 @@ const ElasticMesh = ({
       if (s.shadow > 0) {
         gl.useProgram(shadowProgram);
         gl.uniform2f(shade.uViewport, mesh.width, mesh.height);
-        const drop = Math.min(mesh.width, mesh.height) * 0.035 * s.inflate;
+        const drop = stage() * 0.035 * s.inflate;
         gl.uniform2f(shade.uOffset, drop * 0.25, drop);
         gl.uniform1i(shade.uField, 0);
         if (s.light) gl.uniform3f(shade.uShadowColor, 0.08, 0.08, 0.14);
@@ -1212,7 +1355,7 @@ const ElasticMesh = ({
       const hover = state.hover;
       const pointer = state.pointer;
       const pressing =
-        state.ready && (pointer.dragging || (pointer.inside && !pointer.down && onSurface(pointer.x, pointer.y)));
+        state.ready && (pointer.dragging || (pointer.inside && !pointer.down && letterAt(pointer.x, pointer.y) >= 0));
       const follow = 1 - Math.exp(-dt / 0.05);
       const nextX = hover.x + (pointer.x - hover.x) * follow;
       const nextY = hover.y + (pointer.y - hover.y) * follow;
@@ -1284,13 +1427,14 @@ const ElasticMesh = ({
 
     const onPointerDown = event => {
       locatePointer(event);
-      if (!state.ready || !onSurface(state.pointer.x, state.pointer.y)) return;
+      const id = state.ready ? letterAt(state.pointer.x, state.pointer.y) : -1;
+      if (id < 0) return;
       const s = settingsRef.current;
       state.pointer.down = true;
       state.pointer.startX = state.pointer.x;
       state.pointer.startY = state.pointer.y;
       state.pointer.startTime = performance.now();
-      state.pointer.dragging = grab(state.pointer.x, state.pointer.y, s);
+      state.pointer.dragging = grab(state.pointer.x, state.pointer.y, s, id);
       container.setPointerCapture?.(event.pointerId);
       wake();
     };
@@ -1301,8 +1445,9 @@ const ElasticMesh = ({
       const s = settingsRef.current;
       const moved = Math.hypot(state.pointer.x - state.pointer.startX, state.pointer.y - state.pointer.startY);
       const quick = performance.now() - state.pointer.startTime < 260;
+      const id = mesh.held;
       release();
-      if (moved < 8 && quick) poke(state.pointer.x, state.pointer.y, s);
+      if (moved < 8 && quick) poke(state.pointer.x, state.pointer.y, s, id);
       state.pointer.down = false;
       wake();
     };
@@ -1332,6 +1477,8 @@ const ElasticMesh = ({
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
     container.addEventListener('pointerleave', onPointerLeave);
+    // The host reports that the pointer left its window as a blur.
+    window.addEventListener('blur', onPointerLeave);
     document.addEventListener('visibilitychange', onVisibility);
     resize();
 
@@ -1359,8 +1506,10 @@ const ElasticMesh = ({
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       container.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('blur', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
       gl.deleteBuffer(restBuffer);
+      gl.deleteBuffer(partBuffer);
       gl.deleteBuffer(dynamicBuffer);
       gl.deleteBuffer(indexBuffer);
       gl.deleteVertexArray(vao);

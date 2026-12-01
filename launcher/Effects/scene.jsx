@@ -4,28 +4,30 @@ import NeonGlyphs from './NeonGlyphs/NeonGlyphs';
 import HoloMosaic from './HoloMosaic/HoloMosaic';
 import CrystalizedBall from './CrystalizedBall/CrystalizedBall';
 import MicroSlats from './MicroSlats/MicroSlats';
-import TechText from './TechText/TechText';
 
 import ParticleText from './ParticleText/ParticleText';
 import ASCIIText from './ASCIIText/ASCIIText';
-import Shuffle from './Shuffle/Shuffle';
 import GlitchText from './GlitchText/GlitchText';
 import ElasticMesh from './ElasticMesh/ElasticMesh';
+import TitleCanvas, { useFittedSize } from './Titles/TitleCanvas';
+import magnetLetters from './Titles/magnetLetters';
+import liquidRipple from './Titles/liquidRipple';
 import ShapeWaves from './ShapeWaves/ShapeWaves';
 import CRTWarp from './CRTWarp/CRTWarp';
 import PlasmaWave from './PlasmaWave/PlasmaWave';
 
-function Title({preset,text,size,color,reduced}) {
+function Title({preset,text,size,color,reduced,pad}) {
   const style = {fontFamily:'Segoe UI, sans-serif',fontWeight:600,fontSize:size,color};
+  const fitted = useFittedSize(text, size, pad);
   let content;
   if(reduced) content = text;
   else switch(preset) {
-    case 1: content = <ASCIIText text={text} fontFamily="Segoe UI" textColor={color} colors={[color,color,color]} theme="dark" asciiFontSize={3} textScale={size/18} hueShift={0}/>; break;
-    case 2: content = <Shuffle key={text} text={text} rootMargin="0px" style={{...style,margin:0}}/>; break;
-    case 3: content = <GlitchText className="title-glitch" offset={2}>{text}</GlitchText>; break;
-    case 4: content = <TechText key={text} text={text} fontFamily="Segoe UI" fontWeight={600} fontSize={size} color={color} reveal="area" dashLength={3} dashGap={2} specks={0} intro="type" introDuration={1.2} clickKick guides={false} reach={Math.max(48, size * 3)} softness={.75} lineStyle="solid" strokeWidth={1} bounce={.55} selection={false} labels={false} draggable={false} style={{position:"absolute",inset:0}}/>; break;
-    case 5: content = <ElasticMesh key={text} text={text} fontFamily="Segoe UI" fontWeight={800} color={color} material="balloon" theme="dark" style={{position:"absolute",inset:0}}/>; break;
-    default: content = <ParticleText text={text} fontFamily="Segoe UI" fontSize={size+'px'} density={1} particleSize={1} color={color} highlightColor={color} glow={false} scatter={24} style={{minHeight:0}}/>;
+    case 1: content = <ASCIIText text={text} fontFamily="Segoe UI" fontWeight={700} textColor={color} colors={[color,color,color]} theme="dark" asciiFontSize={Math.max(5, fitted/4.2)} textSize={fitted} inset={pad} waves={.3} chroma={.8} blocks={.7} scramble={.8} hueShift={0} restful/>; break;
+    case 2: content = <TitleCanvas create={magnetLetters} {...{text,size,color,pad}}/>; break;
+    case 3: content = <GlitchText className="title-glitch" fontSize={fitted} offset={Math.max(2, fitted*.11)} speed={.8} skew={5} intensity={.45} burstDuration={.7} restful>{text}</GlitchText>; break;
+    case 4: content = <TitleCanvas create={liquidRipple} {...{text,size,color,pad}}/>; break;
+    case 5: content = <ElasticMesh key={text} text={text} fontFamily="Segoe UI" fontWeight={800} color={color} material="balloon" theme="dark" inset={pad} style={{position:"absolute",inset:0}}/>; break;
+    default: content = <ParticleText text={text} fontFamily="Segoe UI" fontSize={fitted+'px'} spacing={1.25} particleSize={1} maxCount={4500} color={color} highlightColor={accentOf(color)} heatRange={size*.5} heatStart={.6} glow={false} scatter={size*1.4} gatherDuration={1100} stagger={300} pointerRepel={size*.5} repelRadius={size*1.1} burstStrength={size/70} idleDrift={.5} restful style={{minHeight:0}}/>;
   }
   return <div style={{...style,position:'absolute',inset:0,display:'grid',placeItems:'center',overflow:'hidden'}}><style>{'.title-glitch{font-size:inherit}'}</style>{content}</div>;
 }
@@ -45,19 +47,34 @@ const hue = (hex, turn) => {
   const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   return '#' + [R, G, B].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
 };
+// Moving particles take a neighboring hue. White and gray have none, so they only get darker.
+const accentOf = hex => {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255];
+  return Math.max(...c) - Math.min(...c) < 24 ? '#8b8b98' : hue(hex, 40);
+};
 // Share one frame budget between all passes of the selected component.
 const pending = new Map();
-let id = 0, timer = 0, deadline = 0, lastFrame = 0;
+let id = 0, timer = 0, deadline = 0, lastFrame = 0, smooth = false;
+const displayFrame = window.requestAnimationFrame.bind(window);
+function runFrame() {
+  timer = 0;
+  lastFrame = performance.now();
+  const batch = [...pending.values()];
+  pending.clear();
+  batch.forEach(callback => callback(lastFrame));
+  schedule();
+}
 function schedule() {
-  if (timer || !pending.size || performance.now() > deadline || document.hidden) return;
-  timer = setTimeout(() => {
-    timer = 0;
-    lastFrame = performance.now();
-    const batch = [...pending.values()];
-    pending.clear();
-    batch.forEach(callback => callback(lastFrame));
-    schedule();
-  }, Math.max(0, 1000 / 24 - (performance.now() - lastFrame)));
+  // Titles stop by themselves at rest: cutting them off would freeze their letters on the way back.
+  if (timer || !pending.size || (!smooth && performance.now() > deadline) || document.hidden) return;
+  if (smooth) {
+    // Titles follow the pointer: aligned with the display, about 60 frames per second at most.
+    timer = -1;
+    const tick = () => { if (performance.now() - lastFrame < 14) displayFrame(tick); else runFrame(); };
+    displayFrame(tick);
+    return;
+  }
+  timer = setTimeout(runFrame, Math.max(0, 1000 / 24 - (performance.now() - lastFrame)));
 }
 function wake(milliseconds) {
   deadline = Math.max(deadline, performance.now() + milliseconds);
@@ -66,22 +83,22 @@ function wake(milliseconds) {
 window.requestAnimationFrame = callback => { pending.set(++id, callback); schedule(); return id; };
 window.cancelAnimationFrame = key => pending.delete(key);
 window.addEventListener('resize', () => wake(2500));
+document.addEventListener('visibilitychange', schedule);
 const root = createRoot(document.getElementById('root'));
-function render({effect, preset, color, text, size}) {
+function render({effect, preset, color, text, size, pad = 0}) {
   const base = '#0b0b0e';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const common = {paused: reduced, intro: !reduced};
-  document.body.style.background = effect === 5 || effect === 6 ? 'transparent' : base;
+  document.body.style.background = effect === 6 ? 'transparent' : base;
   switch (effect) {
     case 1: return <NeonGlyphs {...common} colors={[color]} density={[.1,.2,.12][preset]} depth={[12,12,18][preset]} dpr={1}/>;
     case 2: return <HoloMosaic {...common} color={base} metalColor={color} tileSize={[1,.65,1][preset]} flipOnClick={preset===2} dpr={1}/>;
     case 3: return <CrystalizedBall {...common} preset={['plasma','nebula','frost'][preset]} color={color} theme="dark" particleCount={10000}/>;
     case 4: return <MicroSlats {...common} preset={['swell','tide','storm'][preset]} color={color} backgroundColor={base}/>;
-    case 6: return <Title {...{preset,text,size,color,reduced}}/>;
+    case 6: return <Title {...{preset,text,size,color,reduced,pad}}/>;
     case 7: return <ShapeWaves key={preset} shapes={['mixed','circles','triangles'][preset]} color={color} hoverColor="#ffffff" backgroundColor={base} intro={!reduced} paused={reduced} onError={failed}/>;
     case 8: return <CRTWarp color={color} backgroundColor={base} mask={['aperture','shadow','slot'][preset]} intro={!reduced} paused={reduced} dpr={1}/>;
     case 9: return <PlasmaWave colors={[color, hue(color, 70)]} thickness={[.3,.24,.5][preset]} glow={[.8,1.4,1][preset]} core={[.5,.8,.6][preset]} intro={!reduced} paused={reduced} dpr={1}/>;
-    case 5: return <TechText text="Vencord manager" fontFamily="Segoe UI" fontWeight={600} fontSize={150} color={color} reveal="area" dashLength={4} dashGap={2} specks={0} intro={reduced?'none':'type'} introDuration={1.4} clickKick guides={false} reach={240} softness={.75} lineStyle="solid" strokeWidth={1} bounce={.55} selection={false} labels={false} draggable={false}/>;
     default: return null;
   }
 }
@@ -91,6 +108,7 @@ window.chrome.webview.addEventListener('message', ({data}) => {
     return;
   }
   if (typeof data.effect === 'number') {
+    smooth = data.effect === 6;
     wake(7000);
     root.render(render(data));
   } else {

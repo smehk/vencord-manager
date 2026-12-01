@@ -16,9 +16,11 @@ internal sealed partial class Launcher
     private Grid wordmark;
     private TextBlock wordmarkText;
     private ConsoleBackdrop titleEffect;
-    private Button wordmarkColorButton, wordmarkResetButton;
+    private ColorPicker colorPicker;
+    private static readonly string[] TitleSwatchColors = { "#FFFFFF", "#FF6B81", "#FF9F5A", "#FFD166", "#7DE3A0",
+        "#4CD4D0", "#5AB0FF", "#8B7CFF", "#D67BFF", "#FF7AC6" };
 
-    private void InitializeWordmark(Panel settings)
+    private void InitializeWordmark()
     {
         wordmark = new Grid { Height = 35, Background = Brushes.Transparent };
         wordmarkText = new TextBlock { Text = "Vencord manager", FontSize = 24, FontWeight = FontWeights.SemiBold,
@@ -27,38 +29,32 @@ internal sealed partial class Launcher
         AutomationProperties.SetName(wordmark, wordmarkText.Text);
         View<ContentControl>("WordmarkHost").Content = wordmark;
         titleEffect = new ConsoleBackdrop();
-        AttachConsoleBackdrop(wordmark, titleEffect);
+        AttachConsoleBackdrop(wordmark, titleEffect, true);
         wordmark.MouseEnter += (s, e) => RefreshTitleEffect();
         wordmark.MouseLeave += (s, e) => RefreshTitleEffect();
+        colorPicker = new ColorPicker(window);
+        View<Button>("TitleColorButton").Click += (s, e) => colorPicker.Open(View<Button>("TitleColorButton"), T("WordmarkColor"),
+            TitleTint(), color => { wordmarkColor = color; ApplyWordmarkColor(); }, SavePreferences);
+        View<Button>("TitleColorReset").Click += (s, e) => ChooseTitleColor(null);
+        foreach (string value in TitleSwatchColors)
+        {
+            Color tint = ParseColor(value);
+            var swatch = new Button { Width = 30, Height = 30, MinHeight = 30, Padding = new Thickness(0), Style = (Style)window.Resources["Round"],
+                Content = new System.Windows.Shapes.Ellipse { Width = 20, Height = 20, Fill = new SolidColorBrush(tint), StrokeThickness = 0 }, ToolTip = value };
+            AutomationProperties.SetName(swatch, value);
+            swatch.Click += (s, e) => ChooseTitleColor(tint);
+            View<WrapPanel>("TitleSwatches").Children.Add(swatch);
+        }
         ApplyWordmarkColor();
-        wordmarkColorButton = new Button { Style = (Style)window.Resources["Pill"], Margin = new Thickness(0, 0, 6, 0) };
-        wordmarkResetButton = new Button { Style = (Style)window.Resources["Pill"] };
-        wordmarkColorButton.Click += (s, e) =>
-        {
-            var color = SelectDisplayColor(wordmarkColor ?? Colors.White);
-            if (!color.HasValue) return;
-            wordmarkColor = color;
-            ApplyWordmarkColor();
-            SavePreferences();
-        };
-        wordmarkResetButton.Click += (s, e) =>
-        {
-            wordmarkColor = null;
-            ApplyWordmarkColor();
-            SavePreferences();
-        };
-        settings.Children.Add(wordmarkColorButton);
-        settings.Children.Add(wordmarkResetButton);
-        var preview = new Grid { Width=200, Height=50, Background=Brushes.Transparent };
+        var preview = View<Grid>("TitlePreview");
         titlePreview = new ConsoleBackdrop();
-        AttachConsoleBackdrop(preview,titlePreview);
-        settings.Children.Add(preview);
+        AttachConsoleBackdrop(preview,titlePreview,true);
         var mode=View<ComboBox>("TitleMode");
         var effect=View<ComboBox>("TitleStyle");
         var input=View<TextBox>("TitleInput");
         var slider=View<Slider>("TitleSize");
         ElasticSlider.Apply(slider, "Accent");
-        effect.ItemsSource=new[]{"Particle Text","ASCII Text","Shuffle","Glitch Text","Tech Text","Elastic Mesh"};
+        effect.ItemsSource=new[]{"Particle Text","ASCII Text","Magnet Letters","Glitch Text","Liquid Ripple","Elastic Mesh"};
         effect.SelectedIndex=titleStyle;
         input.Text=titleValue;
         slider.Value=titleSize;
@@ -69,7 +65,6 @@ internal sealed partial class Launcher
         slider.ValueChanged += (s,e) => { titleSize=(int)slider.Value; RefreshTitleEffect(); };
         slider.LostMouseCapture += (s,e) => SavePreferences();
         slider.KeyUp += (s,e) => SavePreferences();
-        wordmarkResetButton.IsEnabled = wordmarkColor.HasValue;
     }
 
     private void TranslateWordmark()
@@ -82,15 +77,41 @@ internal sealed partial class Launcher
         View<ComboBox>("TitleMode").SelectedIndex=titleCustom?1:0;
         syncingTitle=false;
         RefreshTitleEffect();
-        wordmarkColorButton.Content = T("WordmarkColor");
-        wordmarkResetButton.Content = T("WordmarkReset");
+        View<TextBlock>("TitleColorLabel").Text = T("WordmarkColor");
+        AutomationProperties.SetName(View<Button>("TitleColorButton"), T("WordmarkColor"));
+        View<Button>("TitleColorReset").Content = T("WordmarkReset");
+    }
+
+    private Color TitleTint()
+    {
+        return wordmarkColor ?? Color.FromRgb(241, 241, 243);
+    }
+
+    private void ChooseTitleColor(Color? color)
+    {
+        colorPicker.Close();
+        if (wordmarkColor == color) return;
+        wordmarkColor = color;
+        ApplyWordmarkColor();
+        SavePreferences();
     }
 
     private void ApplyWordmarkColor()
     {
         if (wordmarkColor.HasValue) wordmarkText.Foreground = new SolidColorBrush(wordmarkColor.Value);
         else wordmarkText.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-        if (wordmarkResetButton != null) wordmarkResetButton.IsEnabled = wordmarkColor.HasValue;
+        View<Border>("TitleColorChip").Background = new SolidColorBrush(TitleTint());
+        View<TextBlock>("TitleColorHex").Text = AccentHex(TitleTint());
+        View<Button>("TitleColorReset").IsEnabled = wordmarkColor.HasValue;
+        foreach (Button swatch in View<WrapPanel>("TitleSwatches").Children)
+        {
+            var dot = (System.Windows.Shapes.Ellipse)swatch.Content;
+            bool selected = wordmarkColor.HasValue && ((SolidColorBrush)dot.Fill).Color == wordmarkColor.Value;
+            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
+            dot.StrokeThickness = selected ? 2.5 : 0;
+            dot.Width = dot.Height = selected ? 25 : 20;
+            AutomationProperties.SetItemStatus(swatch, selected ? T("AccentActive") : "");
+        }
         RefreshTitleEffect();
     }
 
@@ -104,7 +125,7 @@ internal sealed partial class Launcher
         AutomationProperties.SetName(wordmark,text);
         View<TextBox>("TitleInput").IsEnabled=titleCustom;
         View<TextBlock>("TitleSizeLabel").Text=T("TitleSize")+" · "+titleSize;
-        Color tint=wordmarkColor ?? Color.FromRgb(241,241,243);
+        Color tint=TitleTint();
         titleEffect.SetTitle(titleStyle,text,titleSize,tint);
         if(titlePreview!=null) titlePreview.SetTitle(titleStyle,text,titleSize,tint);
     }

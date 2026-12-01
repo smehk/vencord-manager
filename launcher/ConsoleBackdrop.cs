@@ -28,6 +28,9 @@ internal sealed class ConsoleBackdrop : Grid
         brightness = percent;
         if (ready) browser.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { brightness }));
     }
+    // Room around the titles, so nothing that moves is cut off.
+    private const int PullRoom = 20;
+    private bool responsive;
     private int scene;
     private long lastPointer;
     private readonly TextBlock message = new TextBlock { Margin = new Thickness(8), TextWrapping = TextWrapping.Wrap };
@@ -86,7 +89,10 @@ internal sealed class ConsoleBackdrop : Grid
 
     internal void SetTitle(int preset, string text, int size, Color tint)
     {
-        Configure(6, json.Serialize(new { effect=6, preset, text, size, color=tint.ToString().Substring(3).Insert(0,"#") }));
+        responsive = true;
+        int pad = PullRoom;
+        Margin = new Thickness(-pad);
+        Configure(6, json.Serialize(new { effect=6, preset, text, size, pad, color=tint.ToString().Substring(3).Insert(0,"#") }));
     }
 
     private void Configure(int effect, string value)
@@ -197,7 +203,7 @@ internal sealed class ConsoleBackdrop : Grid
             if (current != browser) return;
             Release();
             failed = true;
-            message.Text = scene == 6 ? (string)json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(configuration)["text"] : scene == 5 ? "Vencord manager" : FailureText;
+            message.Text = scene == 6 ? (string)json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(configuration)["text"] : FailureText;
             message.ToolTip = error.Message;
             Trace.WriteLine(error);
         }
@@ -218,7 +224,7 @@ internal sealed class ConsoleBackdrop : Grid
     internal void Pointer(string type, Point p)
     {
         if (!ready || browser == null) return;
-        if (type == "pointermove" && clock.ElapsedMilliseconds - lastPointer < 37) return;
+        if (type == "pointermove" && clock.ElapsedMilliseconds - lastPointer < (responsive ? 12 : 37)) return;
         if (type == "pointermove") lastPointer = clock.ElapsedMilliseconds;
         Trim(false);
         browser.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { type, x = p.X, y = p.Y }));

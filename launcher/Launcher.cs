@@ -149,7 +149,9 @@ internal sealed partial class Launcher
         };
         window.KeyDown += (s, e) =>
         {
-            if (e.Key == Key.Escape) Navigate("Home");
+            if (e.Key != Key.Escape) return;
+            if (UpdatePageOpen) LeaveUpdatePage();
+            else Navigate("Home");
         };
         window.Closing += (s, e) =>
         {
@@ -297,6 +299,7 @@ internal sealed partial class Launcher
             UpdateStatus();
             UpdateControls();
             if (closeAfterTask) QueueClose();
+            else QueueUpdatePage();
         }
     }
 
@@ -337,7 +340,7 @@ internal sealed partial class Launcher
 
     private void UpdateControls()
     {
-        View<Button>("ImportPlugin").IsEnabled = !busy;
+        View<Button>("ImportPlugin").IsEnabled = !busy && !readingPlugins;
         bool hasTarget = SelectedTarget() != null;
         View<Button>("Apply").IsEnabled = !busy && hasTarget && repoValid;
         View<Button>("Uninject").IsEnabled = !busy && hasTarget && repoValid;

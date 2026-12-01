@@ -28,39 +28,34 @@ internal sealed partial class Launcher
         public Uri Download;
         public string Digest;
         public long Size;
+        public string Notes;
     }
 
     private void InitializeAppUpdates()
     {
         View<Button>("ReleaseCheck").Click += async (s, e) => await CheckAppUpdate(true);
-        View<Button>("ReleaseAvailable").Click += async (s, e) =>
-        {
-            var update = availableUpdate;
-            if (busy || update == null || !Confirm(String.Format(T("ReleaseInstall"), update.Version.ToString(3)))) return;
-            bool ready = false;
-            await InWorkflow(async () =>
-            {
-                await StageAppUpdate(update, operation.Token);
-                ready = true;
-            }, false);
-            if (ready) window.Close();
-        };
+        InitializeUpdatePage();
         window.Loaded += async (s, e) => await CheckAppUpdate(false);
-        Task.Run(() => RemoveStaleUpdateFolders());
+        Task.Run(() =>
+        {
+            RemoveStaleFolders("vcm-up-", TimeSpan.FromMinutes(10));
+            // Another window may still be waiting for an answer about its archive.
+            RemoveStaleFolders("vcm-import-", TimeSpan.FromDays(1));
+        });
     }
 
     // The update helper cannot delete its own folder while it runs, so the next launch clears it.
-    private static void RemoveStaleUpdateFolders()
+    private static void RemoveStaleFolders(string prefix, TimeSpan age)
     {
         try
         {
             string running = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-            var cutoff = DateTime.UtcNow.AddMinutes(-10);
-            foreach (string folder in Directory.EnumerateDirectories(Path.GetTempPath(), "vcm-up-*"))
+            var cutoff = DateTime.UtcNow - age;
+            foreach (string folder in Directory.EnumerateDirectories(Path.GetTempPath(), prefix + "*"))
             {
                 try
                 {
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), "^vcm-up-[0-9a-f]{32}$")) continue;
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), "^" + prefix + "[0-9a-f]{32}$")) continue;
                     if (String.Equals(folder.TrimEnd('\\'), running.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
                     if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
                     if (Directory.GetCreationTimeUtc(folder) > cutoff) continue;
@@ -82,6 +77,7 @@ internal sealed partial class Launcher
         var button = View<Button>("ReleaseAvailable");
         button.Content = availableUpdate == null ? "" : String.Format(T("ReleaseAvailable"), availableUpdate.Version.ToString(3));
         button.Visibility = availableUpdate == null ? Visibility.Collapsed : Visibility.Visible;
+        PaintUpdatePage();
     }
 
     private async Task CheckAppUpdate(bool manual)
@@ -97,6 +93,7 @@ internal sealed partial class Launcher
                 var release = response.StatusCode == HttpStatusCode.NotFound ? null
                     : ReadRelease(await ReadReleaseResponse(response));
                 availableUpdate = release != null && release.Version > AppVersion ? release : null;
+                updatePagePending = availableUpdate != null;
                 TranslateAppUpdates();
                 if (manual) ReportNotice(availableUpdate == null ? "ReleaseCurrent" : "ReleaseFound");
             }
@@ -110,6 +107,7 @@ internal sealed partial class Launcher
             checkingRelease = false;
             View<Button>("ReleaseCheck").IsEnabled = !busy;
         }
+        ShowUpdateWhenIdle();
     }
 
     private static async Task<string> ReadReleaseResponse(HttpResponseMessage response)
@@ -130,13 +128,14 @@ internal sealed partial class Launcher
     {
         var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
         Version version;
-        object tag, assets;
+        object tag, assets, body;
         if (data == null || !data.TryGetValue("tag_name", out tag) ||
             !Version.TryParse((tag as string ?? "").TrimStart('v'), out version) || version.Build < 0 ||
             !data.TryGetValue("assets", out assets)) return null;
 
         var entries = assets as System.Collections.IEnumerable;
         if (entries == null) return null;
+        data.TryGetValue("body", out body);
         foreach (var entry in entries)
         {
             var asset = entry as Dictionary<string, object>;
@@ -152,7 +151,7 @@ internal sealed partial class Launcher
             long length = Convert.ToInt64(size);
             if (length < 1024 || length > 32 * 1024 * 1024) continue;
             return new PublishedUpdate { Version = new Version(version.Major, version.Minor, version.Build, 0),
-                Download = uri, Digest = (string)digest, Size = length };
+                Download = uri, Digest = (string)digest, Size = length, Notes = body as string };
         }
         return null;
     }
@@ -170,7 +169,7 @@ internal sealed partial class Launcher
             return "sha256:" + BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
     }
 
-    private async Task StageAppUpdate(PublishedUpdate update, CancellationToken token)
+    private async Task StageAppUpdate(PublishedUpdate update, CancellationToken token, Action<long> progress)
     {
         string folder = Path.Combine(Path.GetTempPath(), "vcm-up-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -193,6 +192,7 @@ internal sealed partial class Launcher
                         total += count;
                         if (total > update.Size) throw new InvalidDataException(T("ReleaseInvalid"));
                         await output.WriteAsync(buffer, 0, count, timeout.Token);
+                        progress(total);
                     }
                     if (total != update.Size) throw new InvalidDataException(T("ReleaseInvalid"));
                 }
