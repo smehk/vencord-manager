@@ -1,113 +1,113 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-    <img src="docs/assets/banner-light.svg" width="100%" alt="Vencord Manager : installe Vencord et tes plugins dans Discord, sans terminal ni commande à taper">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark-en.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light-en.svg">
+    <img src="docs/assets/banner-light-en.svg" width="100%" alt="Vencord Manager: installs Vencord and your plugins into Discord, no terminal, no commands to type">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/smehk/vencord-manager-downloads/releases/latest"><img src="https://img.shields.io/github/v/release/smehk/vencord-manager-downloads?style=flat-square&label=version&color=101013" alt="Dernière version"></a>
-  <a href="#installation"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-101013?style=flat-square" alt="Windows 10 et 11"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-101013?style=flat-square" alt="Licence GPL-3.0"></a>
+  <a href="https://github.com/smehk/vencord-manager-downloads/releases/latest"><img src="https://img.shields.io/github/v/release/smehk/vencord-manager-downloads?style=flat-square&label=version&color=101013" alt="Latest version"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-101013?style=flat-square" alt="Windows 10 and 11"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-101013?style=flat-square" alt="GPL-3.0 license"></a>
 </p>
 
-<p align="center"><b>Français</b> · <a href="README.en.md">English</a></p>
+<p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
 
-Vencord Manager est une application Windows qui installe [Vencord](https://vencord.dev) sur Discord et le garde à jour. Elle prépare tout ce qu'il faut, compile Vencord avec tes plugins et l'applique à Discord en un clic. Tu n'as besoin ni de terminal, ni de connaissances en programmation.
+Vencord Manager is a Windows app that installs [Vencord](https://vencord.dev) on Discord and keeps it up to date. It sets up everything it needs, builds Vencord with your plugins and applies it to Discord in one click. You need neither a terminal nor any programming knowledge.
 
 <p align="center">
-  <a href="https://github.com/smehk/vencord-manager-downloads/releases/latest/download/VencordManagerSetup.exe"><img src="docs/assets/telecharger.svg" width="278" alt="Télécharger pour Windows"></a>
+  <a href="https://github.com/smehk/vencord-manager-downloads/releases/latest/download/VencordManagerSetup.exe"><img src="docs/assets/telecharger.en.svg" width="254" alt="Download for Windows"></a>
 </p>
 
-## Aperçu
+## Preview
 
-Choisis ton édition de Discord à gauche, puis applique Vencord. La console, à droite, affiche chaque étape.
+Pick your Discord edition on the left, then apply Vencord. The console on the right shows every step.
 
 <p align="center">
-  <img src="docs/assets/apercu.png" width="100%" alt="Écran principal de Vencord Manager : à gauche les éditions de Discord détectées (Stable, PTB, Canary, Dev) marquées Installé et le bouton Appliquer à Stable, à droite la console">
+  <img src="docs/assets/apercu-en.png" width="100%" alt="Vencord Manager main screen: on the left, the detected Discord editions (Stable, PTB, Canary, Dev) marked Installed and the Apply to Stable button; on the right, the console">
 </p>
 
-## Fonctionnalités
+## Features
 
 <table>
 <tr>
-<td width="30%"><a href="#installation"><img src="docs/assets/fonctions/installation.svg" width="100%" alt="Git, Node.js et pnpm cochés, puis Vencord. Voir l'installation"></a></td>
+<td width="30%"><a href="#installation"><img src="docs/assets/fonctions/installation.svg" width="100%" alt="Git, Node.js and pnpm checked off, then Vencord. See the installation"></a></td>
 <td>
 
-### Installation guidée
+### Guided setup
 
-Au premier lancement, l'application installe Git, Node.js et pnpm s'ils manquent, télécharge Vencord et le compile.
+On first launch, the app installs Git, Node.js and pnpm if they are missing, downloads Vencord and builds it.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><a href="#mettre-vencord-sur-discord"><img src="docs/assets/fonctions/appliquer.svg" width="100%" alt="Le bouton Appliquer à Stable. Voir les étapes"></a></td>
+<td width="30%"><a href="#put-vencord-on-discord"><img src="docs/assets/fonctions/appliquer.en.svg" width="100%" alt="The Apply to Stable button. See the steps"></a></td>
 <td>
 
-### Un bouton pour appliquer
+### One button to apply
 
-Vencord est compilé puis branché sur Discord avec l'installateur officiel de Vencord. Discord redémarre tout seul.
+Vencord is built, then connected to Discord with Vencord's official installer. Discord restarts on its own.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><a href="#ajouter-un-plugin"><img src="docs/assets/fonctions/plugins.svg" width="100%" alt="Un dossier glissé dans la fenêtre. Voir les étapes"></a></td>
+<td width="30%"><a href="#add-a-plugin"><img src="docs/assets/fonctions/plugins.svg" width="100%" alt="A folder dropped into the window. See the steps"></a></td>
 <td>
 
-### Tes propres plugins
+### Your own plugins
 
-Glisse un fichier ou un dossier de plugin dans la fenêtre, il est copié au bon endroit.
+Drop a plugin file or folder into the window and it is copied to the right place.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><a href="#garder-tout-à-jour"><img src="docs/assets/fonctions/sauvegarde.svg" width="100%" alt="Des modifications mises de côté, puis remises en place. Voir les étapes"></a></td>
+<td width="30%"><a href="#keep-everything-up-to-date"><img src="docs/assets/fonctions/sauvegarde.svg" width="100%" alt="Changes set aside, then put back. See the steps"></a></td>
 <td>
 
-### Sauvegarde avant mise à jour
+### Backup before updating
 
-Avant chaque mise à jour de Vencord, tes modifications sont mises de côté puis remises en place.
+Before each Vencord update, your changes are set aside, then put back.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><a href="#en-cas-de-problème"><img src="docs/assets/fonctions/retour.svg" width="100%" alt="Une prise débranchée. Voir l'aide"></a></td>
+<td width="30%"><a href="#troubleshooting"><img src="docs/assets/fonctions/retour.svg" width="100%" alt="An unplugged connector. See the help"></a></td>
 <td>
 
-### Retour en arrière
+### Undo
 
-Un bouton retire Vencord et rend à Discord son état d'origine.
+One button removes Vencord and returns Discord to its original state.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><a href="#mettre-vencord-sur-discord"><img src="docs/assets/fonctions/editions.svg" width="100%" alt="Les éditions Stable, PTB, Canary et Dev. Voir les étapes"></a></td>
+<td width="30%"><a href="#put-vencord-on-discord"><img src="docs/assets/fonctions/editions.svg" width="100%" alt="The Stable, PTB, Canary and Dev editions. See the steps"></a></td>
 <td>
 
-### Toutes les éditions
+### Every edition
 
-L'application prend en charge Discord Stable, PTB, Canary et Dev.
+The app supports Discord Stable, PTB, Canary and Dev.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><a href="#garder-tout-à-jour"><img src="docs/assets/fonctions/mise-a-jour.svg" width="100%" alt="Un fichier téléchargé et vérifié. Voir les étapes"></a></td>
+<td width="30%"><a href="#keep-everything-up-to-date"><img src="docs/assets/fonctions/mise-a-jour.svg" width="100%" alt="A downloaded and checked file. See the steps"></a></td>
 <td>
 
-### Mise à jour automatique
+### Automatic app updates
 
-L'application cherche les nouvelles versions à chaque ouverture et te propose de les installer. Le fichier téléchargé est vérifié avant l'installation.
+The app looks for new versions every time it opens and offers to install them. The downloaded file is checked before it is installed.
 
 </td>
 </tr>
 <tr>
-<td width="30%"><img src="docs/assets/fonctions/langues.svg" width="100%" alt="La liste des langues, avec le français sélectionné"></td>
+<td width="30%"><img src="docs/assets/fonctions/langues.en.svg" width="100%" alt="The language list, with English selected"></td>
 <td>
 
-### Quatre langues
+### Four languages
 
-L'interface est disponible en français, anglais, turc et darija marocaine.
+The interface is available in French, English, Turkish and Moroccan Darija.
 
 </td>
 </tr>
@@ -115,135 +115,137 @@ L'interface est disponible en français, anglais, turc et darija marocaine.
 
 ## Installation
 
-Il te faut Windows 10 ou 11 et l'application Discord installée sur le PC (pas la version navigateur).
+You need Windows 10 or 11 and the Discord app installed on the PC (not the browser version).
 
-1. Télécharge [`VencordManagerSetup.exe`](https://github.com/smehk/vencord-manager-downloads/releases/latest/download/VencordManagerSetup.exe) et ouvre-le.
-2. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires**, puis sur **Exécuter quand même**. Ce message apparaît pour les applications sans certificat payant.
-3. Clique sur **Suivant**, puis sur **Installer**. Les droits administrateur ne sont pas nécessaires.
-4. Laisse **Lancer Vencord Manager** coché et clique sur **Terminer**.
+1. Download [`VencordManagerSetup.exe`](https://github.com/smehk/vencord-manager-downloads/releases/latest/download/VencordManagerSetup.exe) and open it.
+2. If Windows shows “Windows protected your PC”, click **More info**, then **Run anyway**. This message appears for apps without a paid certificate.
+3. Click **Next**, then **Install**. Administrator rights are not required.
+4. Leave **Launch Vencord Manager** checked and click **Finish**.
 
-Au premier lancement, l'application se prépare en quatre étapes, affichées dans la console :
+On first launch, the app sets itself up in four steps, shown in the console:
 
-1. Vérification des outils
-2. Préparation du dossier Vencord
-3. Installation des dépendances
-4. Compilation de Vencord
+1. Checking required tools
+2. Preparing the Vencord folder
+3. Installing dependencies
+4. Building Vencord
 
-Cela prend quelques minutes. Si Windows demande d'autoriser une installation pendant ce temps, accepte-la. La console affiche ensuite « Vencord est prêt ».
+This takes a few minutes. If Windows asks you to allow an installation in the meantime, accept it. The console then shows “Vencord is ready”.
 
-## Utilisation
+To switch the interface to English, open **Settings** (the button at the bottom left) and pick **English** under the interface language.
 
-### Mettre Vencord sur Discord
+## Usage
 
-1. Sous **Édition de Discord**, sélectionne ton édition (en général **Stable**).
-2. Clique sur **Appliquer à Stable**.
-3. Si Discord est ouvert, l'application te demande l'autorisation de le fermer. Il redémarre ensuite avec Vencord.
-4. Dans Discord, active tes plugins dans **Paramètres utilisateur → Vencord → Plugins**.
+### Put Vencord on Discord
 
-### Ajouter un plugin
+1. Under **Discord edition**, select your edition (usually **Stable**).
+2. Click **Apply to Stable**.
+3. If Discord is open, the app asks for permission to close it. Discord then restarts with Vencord.
+4. In Discord, turn on your plugins in **User Settings → Vencord → Plugins**.
 
-1. Ouvre l'onglet **Plugins**.
-2. Glisse le fichier ou le dossier du plugin dans la fenêtre, ou clique sur **Ajouter**, puis confirme la copie.
-3. Reviens à la console et clique sur **Appliquer à Stable**.
+### Add a plugin
 
-N'ajoute que des plugins qui viennent de sources de confiance : un plugin a accès à tout ton Discord.
+1. Open the **Plugins** tab.
+2. Drop the plugin file or folder into the window, or click **Add**, then confirm the copy.
+3. Go back to the console and click **Apply to Stable**.
 
-### Garder tout à jour
+Only add plugins from sources you trust: a plugin has access to your whole Discord.
 
-- **Vencord et tes plugins** : clique sur **Tout mettre à jour et appliquer**.
-- **L'application** : elle vérifie à chaque ouverture si une nouvelle version existe et te propose de l'installer. Tu peux aussi vérifier dans **Paramètres → Vérifier les mises à jour du Manager**.
+### Keep everything up to date
 
-### En cas de problème
+- **Vencord and your plugins**: click **Update and apply in one click**.
+- **The app**: it checks for a new version every time it opens and offers to install it. You can also check in **Settings → Check for Manager updates**.
+
+### Troubleshooting
 
 <details>
-<summary>Discord ne s'ouvre plus correctement</summary>
+<summary>Discord no longer opens correctly</summary>
 
-Dans la section **Maintenance**, ouvre **Actions avancées** et clique sur **Retirer Vencord de cette édition**. Discord revient à son état d'origine. Tu pourras appliquer Vencord à nouveau plus tard.
+In the **Maintenance** section, open **Advanced actions** and click **Remove Vencord from this edition**. Discord returns to its original state. You can apply Vencord again later.
 </details>
 
 <details>
-<summary>La préparation s'est arrêtée</summary>
+<summary>The setup stopped</summary>
 
-Lis le message en rouge dans la console, puis clique sur **Réessayer la configuration**. Si une installation d'outil a été refusée, relance-la et accepte la demande de Windows.
+Read the red message in the console, then click **Retry setup**. If a tool installation was declined, start it again and accept the Windows prompt.
 </details>
 
 <details>
-<summary>Mon édition de Discord n'apparaît pas</summary>
+<summary>My Discord edition does not show up</summary>
 
-L'application cherche Discord dans le dossier habituel de chaque édition. Vérifie que l'application Discord est installée et que tu l'as ouverte au moins une fois, puis clique sur le bouton d'actualisation à côté du titre.
+The app looks for Discord in the usual folder of each edition. Check that the Discord app is installed and that you have opened it at least once, then click the refresh button next to the title.
 </details>
 
 <details>
-<summary>Désinstaller</summary>
+<summary>Uninstall</summary>
 
-Retire d'abord Vencord de Discord (voir plus haut), puis désinstalle l'application dans **Paramètres Windows → Applications → Applications installées**. Tes réglages et ton dossier Vencord sont conservés.
+First remove Vencord from Discord (see above), then uninstall the app in **Windows Settings → Apps → Installed apps**. Your settings and your Vencord folder are kept.
 </details>
 
 <details>
-<summary>Installation silencieuse et version portable</summary>
+<summary>Silent install and portable version</summary>
 
-- Installation sans fenêtre : `VencordManagerSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
-- Chaque [version](https://github.com/smehk/vencord-manager-downloads/releases) propose aussi `VencordManager.exe`, un seul fichier sans installation.
+- Install without any window: `VencordManagerSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+- Every [release](https://github.com/smehk/vencord-manager-downloads/releases) also offers `VencordManager.exe`, a single file that needs no installation.
 </details>
 
-## Personnalisation
+## Customization
 
-L'interface est sombre, et tu peux l'adapter à ton goût dans **Paramètres → Apparence & Console** :
+The interface is dark, and you can make it your own in **Settings → Appearance & Console**:
 
-- la couleur d'accent de toute l'application ;
-- le titre du panneau : ton propre texte, un style animé, sa taille et sa couleur ;
-- un fond animé pour la console, parmi sept motifs, avec sa couleur, sa luminosité et un aperçu en direct.
+- the accent color of the whole app;
+- the sidebar title: your own text, an animated style, its size and color;
+- an animated console background, from seven patterns, with its color, brightness and a live preview.
 
 <p align="center">
-  <img src="docs/assets/personnalisation.png" width="100%" alt="Paramètres, catégorie Apparence et Console : couleur d'accent ambre, titre Vencord Manager en style Elastic Mesh, fond de console Crystalized Ball avec son aperçu en direct">
+  <img src="docs/assets/personnalisation-en.png" width="100%" alt="Settings, Appearance and Console category: amber accent color, Vencord Manager title in Elastic Mesh style, Crystalized Ball console background with its live preview">
 </p>
 
 ## Architecture
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
-    <img src="docs/assets/architecture-light.svg" width="100%" alt="Schéma : Vencord Manager installe Git, Node.js et pnpm (1), clone Vencord depuis GitHub dans Documents\Vencord (2), le compile en dist\patcher.js (3), puis l'installateur officiel le branche sur Discord (4)">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark-en.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light-en.svg">
+    <img src="docs/assets/architecture-light-en.svg" width="100%" alt="Diagram: Vencord Manager installs Git, Node.js and pnpm (1), clones Vencord from GitHub into Documents\Vencord (2), builds it into dist\patcher.js (3), then the official installer connects it to Discord (4)">
   </picture>
 </p>
 
-### Comment ça marche
+### How it works
 
-1. **Outils.** Au premier lancement, l'application vérifie Git, Node.js et pnpm, et installe ceux qui manquent.
-2. **Sources.** Elle clone le dépôt officiel [Vendicated/Vencord](https://github.com/Vendicated/Vencord) dans `Documents\Vencord`. Le dossier se change dans **Paramètres**.
-3. **Compilation.** `pnpm install` puis `pnpm build` produisent `dist\patcher.js`. Tes plugins sont compilés avec, depuis `src\userplugins`.
-4. **Application.** L'installateur officiel `VencordInstallerCli.exe` branche Discord sur ce fichier, puis l'application vérifie le résultat et relance Discord.
+1. **Tools.** On first launch, the app checks Git, Node.js and pnpm, and installs the missing ones.
+2. **Source.** It clones the official [Vendicated/Vencord](https://github.com/Vendicated/Vencord) repository into `Documents\Vencord`. The folder can be changed in **Settings**.
+3. **Build.** `pnpm install` then `pnpm build` produce `dist\patcher.js`. Your plugins are built along with it, from `src\userplugins`.
+4. **Apply.** The official installer `VencordInstallerCli.exe` points Discord to that file, then the app checks the result and restarts Discord.
 
-Les étapes 1 et 2 n'ont lieu qu'au premier lancement. Les étapes 3 et 4 reviennent à chaque clic sur **Appliquer**.
+Steps 1 and 2 only happen on first launch. Steps 3 and 4 run on every click on **Apply**.
 
-Une seule opération peut modifier le dossier Vencord à la fois, même si plusieurs fenêtres sont ouvertes. Avant une mise à jour, tes modifications locales sont mises de côté avec `git stash`, puis réappliquées.
+Only one operation can change the Vencord folder at a time, even with several windows open. Before an update, your local changes are set aside with `git stash`, then reapplied.
 
 <details>
-<summary>Emplacements des fichiers</summary>
+<summary>File locations</summary>
 
-| Quoi | Où |
+| What | Where |
 | --- | --- |
-| Application installée | `%LOCALAPPDATA%\Programs\Vencord Manager` |
-| Réglages | `%LOCALAPPDATA%\VencordLauncher\preferences.txt` |
-| Caches (effets, installateur Vencord) | `%LOCALAPPDATA%\VencordLauncher\` |
-| Sources de Vencord | `Documents\Vencord` (par défaut) |
+| Installed app | `%LOCALAPPDATA%\Programs\Vencord Manager` |
+| Settings | `%LOCALAPPDATA%\VencordLauncher\preferences.txt` |
+| Caches (effects, Vencord installer) | `%LOCALAPPDATA%\VencordLauncher\` |
+| Vencord source | `Documents\Vencord` (default) |
 </details>
 
 <details>
-<summary>Configuration requise</summary>
+<summary>Requirements</summary>
 
-- Windows 10 ou 11, avec .NET Framework 4 (inclus dans Windows).
-- Microsoft Edge WebView2, pour les effets animés seulement. Il est préinstallé sur Windows 11, et l'installateur l'ajoute s'il manque. Sans lui, l'application fonctionne, simplement sans effets.
-- Git, Node.js et la version de pnpm demandée par Vencord, installés au premier lancement s'ils manquent.
+- Windows 10 or 11, with .NET Framework 4 (included in Windows).
+- Microsoft Edge WebView2, only for the animated effects. It comes preinstalled on Windows 11, and the installer adds it if it is missing. Without it, the app works, just without effects.
+- Git, Node.js and the pnpm version Vencord asks for, installed on first launch if missing.
 </details>
 
-## Signaler un problème
+## Report a problem
 
-Ouvre un [ticket](https://github.com/smehk/vencord-manager/issues) en décrivant ce que tu faisais, ce que tu attendais et ce qui s'est passé. Joins une capture de la console et indique ta version de Windows et l'édition de Discord concernée.
+Open an [issue](https://github.com/smehk/vencord-manager/issues) describing what you were doing, what you expected and what happened. Attach a screenshot of the console and mention your Windows version and the Discord edition involved.
 
-## Licence
+## License
 
-Vencord Manager est publié sous licence [GPL-3.0](LICENSE). Certains composants gardent la licence de leur auteur, comme les effets animés issus de React Bits et les bibliothèques de Microsoft WebView2 : le détail est dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Vencord Manager is released under the [GPL-3.0](LICENSE) license. Some components keep their author's license, such as the animated effects from React Bits and the Microsoft WebView2 libraries: details are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Vencord Manager n'est affilié ni à Discord ni à Vencord. Les clients modifiés ne sont pas autorisés par les conditions d'utilisation de Discord : tu l'utilises à tes propres risques.
+Vencord Manager is not affiliated with Discord or Vencord. Modified clients are not allowed by Discord's terms of service: use it at your own risk.
