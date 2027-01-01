@@ -36,20 +36,25 @@
                  <Ellipse.Effect><DropShadowEffect BlurRadius="7" ShadowDepth="1" Opacity=".35"/></Ellipse.Effect>
                 </Ellipse>
                 <ControlTemplate.Triggers>
-                 <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard>
-                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.15" Duration="0:0:0.13"/>
-                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.15" Duration="0:0:0.13"/>
-                 </Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
-                 <Trigger Property="IsDragging" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard>
-                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.15" Duration="0:0:0.13"/>
-                  <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.15" Duration="0:0:0.13"/>
-                 </Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
-                 <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="False"/><Condition Property="IsDragging" Value="False"/></MultiTrigger.Conditions>
-                  <MultiTrigger.EnterActions><BeginStoryboard><Storyboard>
+                 <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/><Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/></MultiDataTrigger.Conditions>
+                  <MultiDataTrigger.EnterActions><BeginStoryboard Name="AccentHover"><Storyboard>
+                   <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.15" Duration="0:0:0.13"/>
+                   <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.15" Duration="0:0:0.13"/>
+                  </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+                 </MultiDataTrigger>
+                 <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/><Condition Binding="{Binding IsDragging, RelativeSource={RelativeSource Self}}" Value="True"/></MultiDataTrigger.Conditions>
+                  <MultiDataTrigger.EnterActions><BeginStoryboard Name="AccentDrag"><Storyboard>
+                   <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.15" Duration="0:0:0.13"/>
+                   <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.15" Duration="0:0:0.13"/>
+                  </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+                 </MultiDataTrigger>
+                 <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/><Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="False"/><Condition Binding="{Binding IsDragging, RelativeSource={RelativeSource Self}}" Value="False"/></MultiDataTrigger.Conditions>
+                  <MultiDataTrigger.EnterActions><BeginStoryboard Name="AccentRest"><Storyboard>
                    <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.13"/>
                    <DoubleAnimation Storyboard.TargetName="AccentKnob" Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.13"/>
-                  </Storyboard></BeginStoryboard></MultiTrigger.EnterActions>
-                 </MultiTrigger>
+                  </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+                 </MultiDataTrigger>
+                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"><DataTrigger.EnterActions><RemoveStoryboard BeginStoryboardName="AccentHover"/><RemoveStoryboard BeginStoryboardName="AccentDrag"/><RemoveStoryboard BeginStoryboardName="AccentRest"/></DataTrigger.EnterActions></DataTrigger>
                 </ControlTemplate.Triggers>
                </ControlTemplate></Thumb.Template>
               </Thumb></Track.Thumb>
@@ -135,10 +140,16 @@
         </DockPanel>
        </Border>
        <ControlTemplate.Triggers>
-        <Trigger Property="IsChecked" Value="True">
-         <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="DisclosureArrow" Storyboard.TargetProperty="RenderTransform.Angle" To="90" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
-         <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="DisclosureArrow" Storyboard.TargetProperty="RenderTransform.Angle" To="0" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
-        </Trigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/><Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/></MultiDataTrigger.Conditions>
+         <MultiDataTrigger.EnterActions><BeginStoryboard Name="Disclosure0"><Storyboard><DoubleAnimation Storyboard.TargetName="DisclosureArrow" Storyboard.TargetProperty="RenderTransform.Angle" To="90" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+        </MultiDataTrigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/><Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="False"/></MultiDataTrigger.Conditions>
+         <MultiDataTrigger.EnterActions><BeginStoryboard Name="Disclosure1"><Storyboard><DoubleAnimation Storyboard.TargetName="DisclosureArrow" Storyboard.TargetProperty="RenderTransform.Angle" To="0" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+        </MultiDataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"><DataTrigger.EnterActions><RemoveStoryboard BeginStoryboardName="Disclosure0"/><RemoveStoryboard BeginStoryboardName="Disclosure1"/></DataTrigger.EnterActions></DataTrigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/><Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/></MultiDataTrigger.Conditions>
+         <Setter TargetName="DisclosureArrow" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+        </MultiDataTrigger>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DisclosureFace" Property="Background" Value="{DynamicResource ToggleOff}"/></Trigger>
         <Trigger Property="IsPressed" Value="True"><Setter TargetName="DisclosureFace" Property="Background" Value="{DynamicResource Line}"/></Trigger>
        </ControlTemplate.Triggers>
@@ -287,6 +298,18 @@
   <Style x:Key="MutedText" TargetType="TextBlock">
    <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="{StaticResource TextSmall}"/>
    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="ReadableDetail" TargetType="TextBox">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+   <Setter Property="FontSize" Value="{StaticResource TextSmall}"/>
+   <Setter Property="IsReadOnly" Value="True"/>
+   <Setter Property="IsReadOnlyCaretVisible" Value="True"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+   <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+   <Setter Property="MaxHeight" Value="64"/>
   </Style>
   <Style x:Key="Command" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
    <Setter Property="FontFamily" Value="Consolas"/><Setter Property="FlowDirection" Value="LeftToRight"/>
@@ -476,14 +499,14 @@
          <TextBlock x:Name="Status" TextWrapping="NoWrap" VerticalAlignment="Center" MaxWidth="150" TextTrimming="CharacterEllipsis" FontSize="{StaticResource TextSmall}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
        </Border>
+       <Button x:Name="DashboardToggle" Style="{StaticResource Compact}" Margin="0,0,6,0" Content="⛶" FontSize="17"/>
        <Button x:Name="Copy" Style="{StaticResource Round}" Margin="0,0,4,0"/>
        <Button x:Name="Clear" Style="{StaticResource Round}"/>
       </StackPanel>
       <StackPanel>
        <TextBlock x:Name="ConsoleTitle" FontSize="{StaticResource TextPage}" FontWeight="SemiBold" Margin="0,0,0,4"/>
-       <Button x:Name="CopyPath" Style="{StaticResource Compact}" HorizontalAlignment="Left">
-        <TextBlock x:Name="RepoPath" Style="{StaticResource Command}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight"/>
-       </Button>
+       <TextBox x:Name="RepoPath" Style="{StaticResource ReadableDetail}" FlowDirection="LeftToRight"/>
+       <Button x:Name="CopyPath" Style="{StaticResource Compact}" HorizontalAlignment="Left"/>
       </StackPanel>
      </DockPanel>
      <Border Grid.Row="1" Background="{DynamicResource Console}" BorderBrush="{DynamicResource OutlineRest}" BorderThickness="1" CornerRadius="{StaticResource RadiusMedium}"
@@ -491,10 +514,18 @@
       <Grid x:Name="ConsoleBackgroundHost" Background="Transparent">
        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
        <DockPanel>
-        <TextBlock x:Name="ConsoleGuidance" DockPanel.Dock="Top" Style="{StaticResource MutedText}" Padding="16,12,16,0"/>
+        <Border DockPanel.Dock="Top" x:Name="Dashboard" Margin="12,10,12,4" Padding="14,10" Background="{DynamicResource Control}" CornerRadius="12">
+         <DockPanel>
+          <Button x:Name="DashboardOpen" DockPanel.Dock="Right" Style="{StaticResource Compact}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+          <StackPanel>
+           <TextBlock x:Name="DashboardClient" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <TextBlock x:Name="ConsoleGuidance" Style="{StaticResource MutedText}" Margin="0,3,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+         </DockPanel>
+        </Border>
         <TextBlock x:Name="SetupProgress" DockPanel.Dock="Top" Style="{StaticResource MutedText}" FontWeight="SemiBold" Padding="16,12,16,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <Button x:Name="RetrySetup" DockPanel.Dock="Top" Style="{StaticResource Compact}" HorizontalAlignment="Left" Margin="12,4" Visibility="Collapsed"/>
-        <TextBlock x:Name="ConsoleNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top" Padding="16,8,16,0"/>
+        <TextBox x:Name="ConsoleNotice" Style="{StaticResource ReadableDetail}" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" DockPanel.Dock="Top" Padding="16,8,16,0"/>
        <Grid>
        <RichTextBox x:Name="Log" FocusVisualStyle="{StaticResource KeyboardCue}" IsReadOnly="True" BorderThickness="0" Padding="12,12" Background="Transparent" IsUndoEnabled="False"
         Foreground="{DynamicResource Text}" SelectionBrush="{DynamicResource Selection}" FontFamily="Consolas" FontSize="{StaticResource TextCompact}"
@@ -549,7 +580,7 @@
       </StackPanel>
      </DockPanel>
      <TextBox x:Name="PluginSearch" DockPanel.Dock="Top" Style="{StaticResource Field}" MaxLength="80" Margin="0,0,0,12"/>
-     <TextBlock x:Name="PluginNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top"/>
+     <TextBox x:Name="PluginNotice" Style="{StaticResource ReadableDetail}" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" DockPanel.Dock="Top"/>
      <TextBlock x:Name="PluginEmpty" DockPanel.Dock="Top" Style="{StaticResource MutedText}" FontSize="{StaticResource TextBody}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,64,0,0" Visibility="Collapsed"/>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <ItemsControl x:Name="PluginList" Focusable="False" Tag="2">
@@ -569,10 +600,10 @@
       <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
       <ListBoxItem Margin="0,0,4,4"/><ListBoxItem Margin="0,0,4,4"/><ListBoxItem Margin="0,0,4,4"/>
      </ListBox>
-     <TextBlock x:Name="SettingsNotice" TextWrapping="Wrap" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" MaxHeight="64" TextTrimming="CharacterEllipsis" DockPanel.Dock="Top"/>
+     <TextBox x:Name="SettingsNotice" Style="{StaticResource ReadableDetail}" Foreground="{DynamicResource Warning}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" DockPanel.Dock="Top"/>
      <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><StackPanel x:Name="SettingsGroup1"><Border Style="{StaticResource Card}" Padding="0"><StackPanel><Border Style="{StaticResource SettingRow}" BorderThickness="0"><DockPanel>
          <Button x:Name="Browse" DockPanel.Dock="Right" Style="{StaticResource Round}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-         <StackPanel><TextBlock x:Name="FolderTitle" FontWeight="SemiBold"/><TextBlock x:Name="SettingsPath" Style="{StaticResource Command}" HorizontalAlignment="Left" Margin="0,4,0,0"/></StackPanel>
+         <StackPanel><TextBlock x:Name="FolderTitle" FontWeight="SemiBold"/><TextBox x:Name="SettingsPath" Style="{StaticResource ReadableDetail}" FlowDirection="LeftToRight" Margin="0,4,0,0"/></StackPanel>
         </DockPanel></Border>
 <Border Style="{StaticResource SettingRow}"><DockPanel>
          <CheckBox x:Name="AutoStash" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -589,6 +620,7 @@
           <TextBlock x:Name="DiscordCloseInfo" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
          </StackPanel>
         </DockPanel></Border>
+<Border Style="{StaticResource SettingRow}"><StackPanel x:Name="DiscordLocationSettings"/></Border>
 <Border Style="{StaticResource SettingRow}"><StackPanel>
          <TextBlock x:Name="LanguageTitle" FontWeight="SemiBold" Margin="0,0,0,8"/>
          <ListBox x:Name="Languages" Margin="-1,0,0,0">

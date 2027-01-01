@@ -1,28 +1,16 @@
-## Nouveautés de la version 1.0.2
+## Nouveautés de la version 1.0.3
 
-### Plugins
-- Ajoute un plugin en glissant son dossier, un .zip, un .rar ou un .7z n’importe où dans la fenêtre.
-- Chaque plugin est vérifié avant d’être copié. S’il y a un problème, l’app t’explique pourquoi.
-- Si un plugin empêche Vencord de compiler, tu peux le mettre de côté, puis le réactiver plus tard.
-- Les fichiers mal placés dans userplugins sont repérés avant la compilation.
-- Une barre de recherche permet de retrouver un plugin.
-- Si la protection des dossiers de Windows bloque l’ajout d’un plugin, l’app t’explique comment l’autoriser.
+### Discord
+- Une installation restée incomplète est détectée : tu peux réappliquer Vencord ou restaurer Discord.
+- Les messages sont plus clairs quand Discord refuse l’accès, reste ouvert ou ne démarre pas.
 
-### Discord et maintenance
-- Chaque édition de Discord a son bouton Ouvrir.
-- La catégorie Maintenance est rangée par usage, avec les actions courantes en premier.
+### Mises à jour de Vencord
+- Si une mise à jour échoue, tes modifications locales sont remises en place.
+- Quand la version de pnpm ne convient pas, l’application propose d’installer la bonne.
 
-### Erreurs
-- Les erreurs courantes sont expliquées simplement, avec une solution.
-- Tu peux copier un rapport pour demander de l’aide. Les informations privées repérées y sont masquées : relis-le quand même avant de l’envoyer.
+### Sécurité
+- Le programme d’installation de Vencord est fixé à une version précise et vérifié avant d’être lancé.
+- Le composant WebView2 n’est lancé que s’il est signé par Microsoft.
 
 ### Apparence
-- Deux nouveaux titres animés, Magnet Letters et Liquid Ripple, remplacent Shuffle et Tech Text.
-- Les titres sont plus fluides. Avec Elastic Mesh, tu peux tirer chaque lettre, qui pousse ses voisines.
-- Un nouveau sélecteur de couleur est intégré à l’app.
-- L’interface est plus soignée, plus lisible et plus simple à utiliser au clavier. Les longs textes ne sont plus coupés.
-- Les messages de réussite s’affichent en vert.
-
-### À savoir
-- La fenêtre a maintenant une taille fixe. Elle rétrécit seulement si l’écran est trop petit.
-- Les mises à jour ont maintenant leur propre page, avec la liste des nouveautés.
+- Les lettres du titre Elastic Mesh réagissent quand tu les tires.

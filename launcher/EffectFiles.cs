@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 
 internal static class EffectFiles
 {
+    internal static string DataDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VencordLauncher");
+
     internal static void Register()
     {
         AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
@@ -28,8 +31,7 @@ internal static class EffectFiles
         using (var sha = SHA256.Create())
         {
             string digest = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "VencordLauncher", "effects-sdk", digest);
+            string dir = Path.Combine(DataDirectory, "effects-sdk", digest);
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, filename);
             if (!File.Exists(path))

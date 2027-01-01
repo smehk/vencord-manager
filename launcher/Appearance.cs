@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
@@ -23,6 +24,54 @@ internal sealed partial class Launcher
     private string currentPage;
     private readonly object themeFrame = new object();
     private bool changingTheme;
+    private bool watchingMotion;
+
+    private void InitializeMotionPreference()
+    {
+        watchingMotion = true;
+        SystemParameters.StaticPropertyChanged += MotionPreferenceChanged;
+        window.Closed += (s, e) =>
+        {
+            watchingMotion = false;
+            SystemParameters.StaticPropertyChanged -= MotionPreferenceChanged;
+            motion.SetEnabled(false);
+        };
+        ApplyMotionPreference(SystemParameters.ClientAreaAnimation);
+    }
+
+    private void MotionPreferenceChanged(object sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != "ClientAreaAnimation") return;
+        if (!window.Dispatcher.CheckAccess())
+        {
+            window.Dispatcher.BeginInvoke(new Action(() => MotionPreferenceChanged(sender, args)));
+            return;
+        }
+        if (watchingMotion) ApplyMotionPreference(SystemParameters.ClientAreaAnimation);
+    }
+
+    private void ApplyMotionPreference(bool enabled)
+    {
+        window.Tag = enabled;
+        motion.SetEnabled(enabled);
+        foreach (var view in new[] { consoleArt, consolePreview, titleEffect, titlePreview })
+            if (view != null) view.SetReducedMotion(!enabled);
+        if (!enabled)
+        {
+            dropFolder.Animate(dropFolderShown, false);
+            foreach (ListBoxItem item in targets.Items)
+            {
+                var wash = item.Template == null ? null : item.Template.FindName("ChipWash", item) as Border;
+                var zoom = wash == null ? null : wash.RenderTransform as ScaleTransform;
+                if (zoom == null || zoom.IsFrozen) continue;
+                zoom.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                zoom.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                wash.Opacity = 0;
+            }
+        }
+        UpdateStatus();
+        UpdateApplySpinner();
+    }
     // Feedback, then elements that enter or leave.
     private const int QuickMotion = 150, CalmMotion = 220;
 
@@ -306,17 +355,32 @@ internal sealed class UiMotion
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly DispatcherTimer timer;
     private Action<double> pulse;
+    public bool Enabled { get; private set; }
     private long pulseStart;
 
     public UiMotion()
     {
+        Enabled = SystemParameters.ClientAreaAnimation;
         timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
         timer.Tick += Tick;
     }
 
+    public void SetEnabled(bool enabled)
+    {
+        if (Enabled == enabled) return;
+        Enabled = enabled;
+        if (enabled) return;
+        var finish = new List<Frame>(frames.Values);
+        frames.Clear();
+        if (pulse != null) pulse(1);
+        pulse = null;
+        timer.Stop();
+        foreach (var frame in finish) frame.Draw(1);
+    }
+
     public void Play(object key, int duration, Action<double> draw, bool linear = false, bool repeat = false)
     {
-        if (duration == 0 || !SystemParameters.ClientAreaAnimation)
+        if (duration == 0 || !Enabled)
         {
             Cancel(key);
             draw(1);
@@ -335,7 +399,7 @@ internal sealed class UiMotion
 
     public void Pulse(bool enabled, Action<double> draw)
     {
-        if (!enabled || !SystemParameters.ClientAreaAnimation)
+        if (!enabled || !Enabled)
         {
             pulse = null;
             draw(1);

@@ -85,9 +85,8 @@ window.cancelAnimationFrame = key => pending.delete(key);
 window.addEventListener('resize', () => wake(2500));
 document.addEventListener('visibilitychange', schedule);
 const root = createRoot(document.getElementById('root'));
-function render({effect, preset, color, text, size, pad = 0}) {
+function render({effect, preset, color, text, size, pad = 0}, reduced) {
   const base = '#0b0b0e';
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const common = {paused: reduced, intro: !reduced};
   document.body.style.background = effect === 6 ? 'transparent' : base;
   switch (effect) {
@@ -102,16 +101,44 @@ function render({effect, preset, color, text, size, pad = 0}) {
     default: return null;
   }
 }
+const backgrounds = [1, 2, 3, 4, 7, 8, 9];
+const pointerEvents = ['pointermove', 'pointerdown', 'pointerup', 'pointerleave'];
+const integerBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+const coordinate = value => Number.isFinite(value) && Math.abs(value) <= 32768;
+let reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let configuration;
+
+function refreshScene() {
+  document.getElementById('root').dataset.reducedMotion = String(reducedMotion);
+  if (!configuration) return;
+  smooth = configuration.effect === 6;
+  wake(7000);
+  root.render(<React.Fragment key={String(reducedMotion)}>{render(configuration, reducedMotion)}</React.Fragment>);
+}
+
 window.chrome.webview.addEventListener('message', ({data}) => {
-  if (typeof data.brightness === 'number') {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return;
+  const fields = Object.keys(data).length;
+  if (fields === 1 && typeof data.reducedMotion === 'boolean') {
+    if (data.reducedMotion !== reducedMotion) {
+      reducedMotion = data.reducedMotion;
+      refreshScene();
+    }
+    return;
+  }
+  if (fields === 1 && integerBetween(data.brightness, 20, 180)) {
     document.getElementById('root').style.filter = data.brightness === 100 ? 'none' : 'brightness(' + data.brightness + '%)';
     return;
   }
-  if (typeof data.effect === 'number') {
-    smooth = data.effect === 6;
-    wake(7000);
-    root.render(render(data));
-  } else {
+  const title = data.effect === 6;
+  if ((title || backgrounds.includes(data.effect)) &&
+      integerBetween(data.preset, 0, title ? 5 : 2) &&
+      typeof data.color === 'string' && data.color.length === 7 && /^#[0-9a-f]{6}$/i.test(data.color) &&
+      (title ? fields === 6 && typeof data.text === 'string' && data.text.length <= 256 &&
+        integerBetween(data.size, 14, 36) && integerBetween(data.pad, 0, 20) : fields === 3)) {
+    configuration = data;
+    refreshScene();
+  } else if (!reducedMotion && fields === 3 && pointerEvents.includes(data.type) && coordinate(data.x) && coordinate(data.y)) {
     wake(2400);
     const target = document.elementFromPoint(data.x, data.y) || document.querySelector('#root > div') || document.body;
     const init = {bubbles:true, clientX:data.x, clientY:data.y, pointerId:1, pointerType:'mouse', button:0};

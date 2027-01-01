@@ -10,7 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-internal sealed class SmokeTests
+internal sealed partial class SmokeTests
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
     private readonly object launcher;
@@ -24,8 +24,32 @@ internal sealed class SmokeTests
     {
         try
         {
+            var type = Assembly.Load(File.ReadAllBytes(args[0])).GetType("Launcher", true);
+            if (args.Length > 3 && args[3] == "--audit-only")
+            {
+                new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var audit = new SmokeTests(type, args[1], args[2]);
+                audit.RunDiscordCases(audit.TestAuditCases);
+                return 0;
+            }
+            if (args.Length > 3 && (args[3] == "--patch-only" || args[3] == "--discord-only"))
+            {
+                new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var discord = new SmokeTests(type, args[1], args[2]);
+                if (args[3] == "--discord-only") discord.RunDiscordCases(discord.TestDiscordDetectionAndLaunch);
+                else discord.RunDiscordCases(discord.TestPatchRecoveryCases);
+                return 0;
+            }
+            if (args.Length > 3 && args[3] == "--update-only")
+            {
+                UpdateCleanupTests.Run(type, args[1]);
+                return 0;
+            }
+            InstallerTrustTests.Run(type, args[1], args[2]);
+            if (args.Length > 3 && args[3] == "--installer-only") return 0;
+            UpdateCleanupTests.Run(type, args[1]);
             new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var tests = new SmokeTests(args[0], args[1], args[2]);
+            var tests = new SmokeTests(type, args[1], args[2]);
             tests.Run();
             return 0;
         }
@@ -36,21 +60,21 @@ internal sealed class SmokeTests
         }
     }
 
-    private SmokeTests(string binary, string root, string stub)
+    private SmokeTests(Type type, string root, string stub)
     {
         this.root = root;
         this.stub = stub;
-        launcherType = Assembly.Load(File.ReadAllBytes(binary)).GetType("Launcher", true);
-        launcher = Activator.CreateInstance(launcherType, true);
-        window = (Window)launcherType.GetField("window", Members).GetValue(launcher);
+        launcherType = type;
         string preferences = Path.Combine(root, "s", "prefs.txt");
-        Set("preferencesFile", preferences);
-        Set("firstSetupCompleted", true);
+        type.Assembly.GetType("EffectFiles").GetField("DataDirectory", Members).SetValue(null, Path.Combine(root, "effects-data"));
         string repo = Path.Combine(root, "repo");
         Directory.CreateDirectory(Path.Combine(repo, "dist"));
         File.WriteAllText(Path.Combine(repo, "dist", "patcher.js"), "test fixture");
-        Set("repo", repo);
+        launcher = Activator.CreateInstance(type, Members, null, new object[] { repo, preferences, root }, null);
+        window = (Window)type.GetField("window", Members).GetValue(launcher);
+        Set("firstSetupCompleted", true);
         Set("repoValid", true);
+        Set("installerDigest", InstallerTrustTests.Digest(stub));
 
         string cache = Path.Combine(Path.GetDirectoryName(preferences), "installer");
         Directory.CreateDirectory(cache);
@@ -83,6 +107,7 @@ internal sealed class SmokeTests
             TestPluginSources();
             TestProtectedFolder();
             TestPluginSearch();
+            TestFailedUpdateKeepsChanges();
             TestSidebar();
             TestRecovery();
             TestErrorHelp();
@@ -97,6 +122,8 @@ internal sealed class SmokeTests
             TestTargetedRestart();
             TestCanceledConfirmation();
             TestFalseInstallerSuccess();
+            TestPatchRecoveryCases();
+            TestDiscordDetectionAndLaunch();
         }
         finally { window.Close(); }
     }
@@ -252,8 +279,7 @@ internal sealed class SmokeTests
                     if (page.StartsWith("Settings")) tabs.SelectedIndex = page[8] - '0';
                     Pump(page == "Home" || page == "Update" ? 500 : 200);
                     foreach (var expander in Descendants(window).OfType<Expander>().ToArray()) expander.IsExpanded = true;
-                    // Paths are the only texts shortened on purpose.
-                    foreach (string problem in TextFit.Problems(content).Where(found => !found.StartsWith("raccourci : RepoPath") && !found.StartsWith("raccourci : SettingsPath")))
+                    foreach (string problem in TextFit.Problems(content))
                         problems.Add(size.Width + " " + language + " " + page + " " + problem);
                     screens++;
                     if (page != "Update") continue;
@@ -401,7 +427,7 @@ internal sealed class SmokeTests
 
     private void TestNoticeColors()
     {
-        var notice = (TextBlock)window.FindName("ConsoleNotice");
+        var notice = (TextBox)window.FindName("ConsoleNotice");
         Func<string, string, bool> has = (key, role) =>
         {
             Set("noticeKey", key);
@@ -578,7 +604,7 @@ internal sealed class SmokeTests
     {
         string work = Path.Combine(root, "w" + Guid.NewGuid().ToString("N").Substring(0, 6));
         Directory.CreateDirectory(work);
-        object selection = Call("InspectPlugins", new[] { path }, Path.Combine(root, "repo", "src", "userplugins"), work);
+        object selection = Call("InspectPlugins", new[] { path }, Path.Combine(root, "repo", "src", "userplugins"), work, CancellationToken.None);
         string plugins = Fields(selection, "Plugins", "Name"), issues = Fields(selection, "Issues", "Reason");
         string actual = plugins.Length != 0 ? plugins : "!" + issues;
         Require(actual == expected, actual == expected ? message : message + " Obtenu : " + actual);
@@ -863,11 +889,14 @@ internal sealed class SmokeTests
                 throw new InvalidOperationException("Attendu VCM-" + parts[0] + ", obtenu " + Part(help, "Code") + " : " + parts[3]);
         }
         Console.WriteLine("OK  " + cases.Length + " erreurs reçoivent la bonne explication et une solution.");
+        var integrity = Explain(new InvalidOperationException((string)Call("T", "InstallerIntegrity")));
+        Require(Part(integrity, "Code") == "VCM-DIS-01" && Part(integrity, "Solution").Contains("VencordInstallerCli.exe"),
+            "Une empreinte de CLI incorrecte ouvre l’aide de récupération du cache.");
         Require(Part(Explain(new IOException("Espace insuffisant sur le disque.")), "Code") == "VCM-DSK-01" &&
             Part(Explain(new InvalidOperationException((string)Call("T", "MissingDiscord"))), "Code") == "VCM-APP-MissingDiscord" &&
             Part(Explain(new Exception("xyz")), "Code") == "VCM-GEN-00", "Les erreurs de Windows, de l’app et inconnues ont aussi un code.");
 
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string home = root;
         // Split so that secret scanners do not mistake this fake value for a real token.
         string token = "gh" + "p_" + new string('a', 36);
         var leak = Failure("git fetch https://moi:motdepasse@exemple.fr", 1, "fatal: erreur " + home + "\\a " + home.Replace('\\', '/') + "/b C:\\Users\\Autre Nom\\c\n" +
@@ -1007,7 +1036,7 @@ internal sealed class SmokeTests
         Apply(target, false, false);
         for (int i = 0; i < 40 && help == null; i++) Pump(50);
         close.Stop();
-        Require(help != null && help.Contains("VCM-DIS-00"), "Un échec ouvre l’explication avec son code.");
+        Require(help != null && help.Contains("VCM-DIS-02"), "Un échec du CLI explique l’état de l’édition.");
         Require(File.Exists(Path.Combine(target.Root, "installer-ran.txt")) && Status() == "Failed",
             "Le Manager signale l’échec quand l’installateur renvoie zéro sans appliquer Vencord.");
         Require(!File.Exists(Path.Combine(target.Root, "restarted.txt")) && !Running(target),
@@ -1023,19 +1052,19 @@ internal sealed class SmokeTests
         public object Edition;
     }
 
-    private EditionFixture MakeEdition()
+    private EditionFixture MakeEdition(string label = null)
     {
         string name = "VcmQa" + Guid.NewGuid().ToString("N").Substring(0, 8);
         string folder = Path.Combine(root, name);
         string version = Path.Combine(folder, "app-1.0.0");
         string resources = Path.Combine(version, "resources");
         Directory.CreateDirectory(resources);
-        File.WriteAllText(Path.Combine(resources, "app.asar"), new string('x', 128));
+        File.WriteAllBytes(Path.Combine(resources, "app.asar"), FixtureAsar.Original());
         string executable = Path.Combine(version, name + ".exe");
         File.Copy(stub, executable);
         File.Copy(stub, Path.Combine(folder, "Update.exe"));
         return new EditionFixture { Name = name, Root = folder, Resources = resources, Executable = executable,
-            Edition = Call("FindEdition", name, folder, name) };
+            Edition = Call("FindEdition", label ?? name, folder, name) };
     }
 
     private void Apply(EditionFixture fixture, bool warn, bool wasRunning = true)
@@ -1082,9 +1111,15 @@ internal sealed class SmokeTests
 
     private static bool MatchesFixture(Process process, EditionFixture fixture)
     {
-        try { return !process.HasExited && String.Equals(process.MainModule.FileName, fixture.Executable, StringComparison.OrdinalIgnoreCase); }
+        try
+        {
+            if (process.HasExited) return false;
+            var main = process.MainModule;
+            return main != null && String.Equals(main.FileName, fixture.Executable, StringComparison.OrdinalIgnoreCase);
+        }
         catch (InvalidOperationException) { return false; }
         catch (System.ComponentModel.Win32Exception) { return false; }
+        catch (NullReferenceException) { return false; }
     }
 
     private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject node)
@@ -1093,6 +1128,43 @@ internal sealed class SmokeTests
         {
             yield return child;
             foreach (var inner in Descendants(child)) yield return inner;
+        }
+    }
+
+    // Une mise à jour qui échoue remet les modifications mises de côté.
+    private void TestFailedUpdateKeepsChanges()
+    {
+        string clone = Directory.CreateDirectory(Path.Combine(root, "branche-locale")).FullName;
+        string file = Path.Combine(clone, "reglage.txt");
+        File.WriteAllText(file, "origine");
+        foreach (string arguments in new[] { "init -q", "add reglage.txt",
+            "-c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commit -q -m base" })
+            using (var git = Process.Start(new ProcessStartInfo("git", arguments)
+                { WorkingDirectory = clone, UseShellExecute = false, CreateNoWindow = true }))
+            {
+                git.WaitForExit();
+                if (git.ExitCode != 0) throw new InvalidOperationException("git " + arguments);
+            }
+        File.WriteAllText(file, "modifié");
+        object previousRepo = launcherType.GetField("repo", Members).GetValue(launcher);
+        object previousStash = launcherType.GetField("autoStash", Members).GetValue(launcher);
+        object previousOperation = launcherType.GetField("operation", Members).GetValue(launcher);
+        try
+        {
+            Set("repo", clone);
+            Set("autoStash", true);
+            Set("operation", new System.Threading.CancellationTokenSource());
+            var task = (System.Threading.Tasks.Task)Call("UpdateRepository");
+            for (int i = 0; i < 300 && !task.IsCompleted; i++) Pump(50);
+            Require(task.IsFaulted && task.Exception.InnerException.Message == (string)Call("T", "NoUpstream"),
+                "Une branche sans suivi distant refuse la mise à jour." + (task.IsFaulted ? " [" + task.Exception.InnerException.Message + "]" : ""));
+            Require(File.ReadAllText(file) == "modifié", "Après l’échec, les modifications sont de nouveau en place.");
+        }
+        finally
+        {
+            Set("repo", previousRepo);
+            Set("autoStash", previousStash);
+            Set("operation", previousOperation);
         }
     }
 

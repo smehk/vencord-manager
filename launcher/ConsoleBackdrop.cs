@@ -22,6 +22,20 @@ internal sealed class ConsoleBackdrop : Grid
     private string configuration;
     private bool ready, failed;
     private int brightness = 100;
+    private bool reducedMotion = !SystemParameters.ClientAreaAnimation;
+
+    internal void SetReducedMotion(bool reduced)
+    {
+        if (reducedMotion == reduced) return;
+        reducedMotion = reduced;
+        if (!ready) return;
+        try
+        {
+            Trim(false);
+            browser.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { reducedMotion }));
+        }
+        catch (InvalidOperationException error) { Trace.WriteLine(error); }
+    }
 
     internal void SetBrightness(int percent)
     {
@@ -136,7 +150,7 @@ internal sealed class ConsoleBackdrop : Grid
                 DefaultBackgroundColor = System.Drawing.Color.Transparent,
                 Focusable = false, IsHitTestVisible = false,
                 CreationProperties = new CoreWebView2CreationProperties {
-                    UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VencordLauncher", "effects-browser"),
+                    UserDataFolder = Path.Combine(EffectFiles.DataDirectory, "effects-browser"),
                     // Every view shows the same local page: one renderer process is enough, and nothing needs the network.
                     AdditionalBrowserArguments = "--renderer-process-limit=1 --disable-background-networking"
                 }
@@ -176,22 +190,23 @@ internal sealed class ConsoleBackdrop : Grid
             core.WebMessageReceived += (s, e) =>
             {
                 if (current != browser) return;
-                string text = e.TryGetWebMessageAsString();
-                if (text == "effect-error")
+                string messageType = SceneMessage(e.Source, e.WebMessageAsJson, ready, scene);
+                if (messageType == "effect-error")
                 {
                     // The scene cannot run on this GPU; leave the message instead of an empty frame.
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (current != browser) return;
+                        if (current != browser || scene != 7) return;
                         Release();
                         failed = true;
                         message.Text = UnsupportedText ?? FailureText;
                     }));
                     return;
                 }
-                if (text != "ready") return;
+                if (messageType != "ready") return;
                 ready = true;
                 trimmed = false;
+                core.PostWebMessageAsJson(json.Serialize(new { reducedMotion }));
                 core.PostWebMessageAsJson(configuration);
                 SetBrightness(brightness);
                 Trim(false);
@@ -209,6 +224,14 @@ internal sealed class ConsoleBackdrop : Grid
         }
     }
 
+    private static string SceneMessage(string source, string payload, bool ready, int scene)
+    {
+        if (source != SceneUri) return null;
+        if (!ready && payload == "\"ready\"") return "ready";
+        if (ready && scene == 7 && payload == "\"effect-error\"") return "effect-error";
+        return null;
+    }
+
     private void Release()
     {
         idle.Stop();
@@ -223,7 +246,7 @@ internal sealed class ConsoleBackdrop : Grid
 
     internal void Pointer(string type, Point p)
     {
-        if (!ready || browser == null) return;
+        if (!ready || browser == null || reducedMotion) return;
         if (type == "pointermove" && clock.ElapsedMilliseconds - lastPointer < (responsive ? 12 : 37)) return;
         if (type == "pointermove") lastPointer = clock.ElapsedMilliseconds;
         Trim(false);

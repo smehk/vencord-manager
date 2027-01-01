@@ -14,7 +14,7 @@ using System.Windows.Media.Imaging;
 
 internal sealed partial class Launcher
 {
-    private readonly string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private readonly string profile;
     private string repo;
     private readonly Window window;
     private readonly RichTextBox log;
@@ -42,16 +42,45 @@ internal sealed partial class Launcher
     private static void Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--apply-release") { ApplyStagedRelease(args); return; }
-        var app = new Application();
-        app.Run(new Launcher().window);
+        // Le premier lancement conserve cet événement jusqu'à la fermeture.
+        bool first;
+        using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset,
+            @"Local\smehk.VencordManager.Activate", out first))
+        {
+            if (!first) { activate.Set(); return; }
+
+            var app = new Application();
+            var main = new Launcher().window;
+            var listener = ThreadPool.RegisterWaitForSingleObject(activate, (state, timedOut) =>
+                main.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
+                    foreach (Window dialog in main.OwnedWindows)
+                    {
+                        if (dialog.IsVisible) { dialog.Activate(); return; }
+                    }
+                    main.Activate();
+                })), null, Timeout.Infinite, false);
+            try { app.Run(main); }
+            finally { listener.Unregister(null); }
+        }
     }
 
     static Launcher() { EffectFiles.Register(); }
 
-    private Launcher()
+    private Launcher() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vencord"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VencordLauncher", "preferences.txt"), null)
     {
-        repo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vencord");
-        preferencesFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VencordLauncher", "preferences.txt");
+        StartUpdateChecks();
+    }
+
+    private Launcher(string workspace, string preferences, string discordRoot)
+    {
+        repo = workspace;
+        preferencesFile = preferences;
+        this.discordRoot = discordRoot;
+        profile = discordRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        profileTitle = Path.GetFileName(profile);
         LoadPreferences();
         using (var layout = Assembly.GetExecutingAssembly().GetManifestResourceStream("Launcher.xaml"))
             window = (Window)XamlReader.Load(layout);
@@ -131,6 +160,23 @@ internal sealed partial class Launcher
             e.Handled = true;
             await SendInput();
         };
+        View<Button>("DashboardToggle").Click += (s,e) =>
+        {
+            var panel = View<Border>("Dashboard");
+            panel.Visibility = panel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            UpdateDashboard();
+        };
+        View<Button>("DashboardOpen").Click += async (s,e) =>
+        {
+            Edition client;
+            if (!busy && editions.TryGetValue(selectedEdition, out client)) await RunDiscordStep(true, client);
+        };
+        window.Activated += (s,e) =>
+        {
+            if (busy || openDialogs != 0 || !hasRenderedTargets || renderingTargets) return;
+            FindTargets();
+            RenderTargets();
+        };
         targets.SelectionChanged += (s, e) =>
         {
             if (renderingTargets) return;
@@ -177,6 +223,7 @@ internal sealed partial class Launcher
         RefreshWorkspace();
         Navigate("Home");
         ObserveControls(View<Grid>("Root"));
+        InitializeMotionPreference();
         UpdateControls();
     }
 
@@ -206,6 +253,7 @@ internal sealed partial class Launcher
             AutomationProperties.SetName(button, T(name));
         }
         AutomationProperties.SetName(targets, T("TargetTitle"));
+        View<Button>("CopyPath").Content = T("CopyPath");
         AutomationProperties.SetName(languages, T("LanguageTitle"));
         AutomationProperties.SetName(log, T("ConsoleTitle"));
         View<TextBlock>("ImportPluginLabel").Text = T("ImportPlugin");
@@ -300,6 +348,7 @@ internal sealed partial class Launcher
             operation = null;
             busy = false;
             setupStep = 0;
+            // ChangePatch actualise déjà la cible exacte, y compris lors de la récupération.
             UpdateStatus();
             UpdateControls();
             if (closeAfterTask) QueueClose();
@@ -359,15 +408,13 @@ internal sealed partial class Launcher
         View<CheckBox>("AutoStash").IsEnabled = !busy;
         View<CheckBox>("WarnBeforeClosingDiscord").IsEnabled = !busy;
         var target = targets.SelectedItem as ListBoxItem;
-        View<TextBlock>("TargetFooter").Text = T("TargetPrefix") + (hasTarget ? " " + target.Uid : " —");
+        View<TextBlock>("TargetFooter").Text = T("TargetPrefix") + (target != null ? " " + target.Uid : " —");
         var apply = View<Button>("Apply");
         string applyLabel = hasTarget ? String.Format(T("ApplyTo"), target.Uid) : T("Apply");
         View<TextBlock>("ApplyLabel").Text = applyLabel;
         apply.ToolTip = applyLabel;
         AutomationProperties.SetName(apply, applyLabel);
-        var guidance = View<TextBlock>("ConsoleGuidance");
-        guidance.Text = hasTarget ? String.Format(T("SelectedGuidance"), target.Uid, applyLabel) : T("ChooseEdition");
-        guidance.Visibility = statusKey == "Ready" ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDashboard();
         targets.IsEnabled = !busy;
         var send = View<Button>("Send");
         string action = T(busy ? "Send" : "Run");
@@ -392,10 +439,36 @@ internal sealed partial class Launcher
         return statusEdition == null ? T(statusKey) : String.Format(T(statusKey), statusEdition);
     }
 
+    private void UpdateDashboard()
+    {
+        var toggle = View<Button>("DashboardToggle");
+        string hint = T(View<Border>("Dashboard").Visibility == Visibility.Visible ? "DashboardFocus" : "DashboardShow");
+        toggle.ToolTip = hint;
+        AutomationProperties.SetName(toggle, hint);
+        var open = View<Button>("DashboardOpen");
+        Edition client;
+        bool found = editions.TryGetValue(selectedEdition ?? "", out client) && !client.AccessDenied;
+        string state = !found ? "NotDetected" : client.Name == "Phoenix" ? "PhoenixLaunchOnly" :
+            client.StateKey(System.IO.Path.Combine(repo, "dist", "patcher.js"));
+        string version = found ? System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(client.Executable)) : "";
+        if (version.StartsWith("app-")) version = version.Substring(4);
+        else if (version.StartsWith("phoenix-")) version = version.Substring(8);
+        else version = "";
+        View<TextBlock>("DashboardClient").Text = found ? "Discord " + client.Name + "  ·  " + T(state) : T("ChooseEdition");
+        var detail = View<TextBlock>("ConsoleGuidance");
+        detail.Text = busy ? StatusLabel() : found ? version : "";
+        if (busy && found && version.Length > 0) detail.Text = version + "   /   " + detail.Text;
+        detail.Visibility = detail.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        open.Content = T("OpenEdition");
+        open.Visibility = found && state != "PatchIncomplete" ? Visibility.Visible : Visibility.Collapsed;
+        open.IsEnabled = !busy;
+    }
+
     private void UpdateStatus()
     {
         var status = View<TextBlock>("Status");
         status.Text = StatusLabel();
+        UpdateDashboard();
         status.ToolTip = status.Text;
         string role = statusKey == "Failed" ? "Error" : statusKey == "Ready" ? "Muted" : (statusKey == "Done" || statusKey == "Applied") ? "Good" : statusKey == "DoneWarning" ? "Warning" : "Focus";
         status.SetResourceReference(TextBlock.ForegroundProperty, role);
@@ -434,6 +507,12 @@ internal sealed partial class Launcher
             }
             Color titleColor;
             if (values.Length > 10 && TryAccentHex(values[10], out titleColor)) wordmarkColor = titleColor;
+            if (values.Length > 15)
+            {
+                var locations = values[15].Split('|');
+                for (int i = 0; i < Math.Min(locations.Length, discordLocations.Length); i++)
+                    discordLocations[i] = FullLocalPath(locations[i]);
+            }
         }
         catch (IOException) { preferenceNotice = true; }
         catch (UnauthorizedAccessException) { preferenceNotice = true; }
@@ -454,6 +533,7 @@ internal sealed partial class Launcher
         Directory.CreateDirectory(Path.GetDirectoryName(preferencesFile));
         WriteAtomic(preferencesFile, new[] { "dark", language, repo, autoStash ? "1" : "0",
             clearBefore ? "1" : "0", useSilverAccent ? "silver" : AccentHex(customAccent), legacyCodePage.ToString(), firstSetupCompleted ? "1" : "0", warnBeforeClosingDiscord ? "1" : "0",
-            ConsoleBackgroundPreferences(), wordmarkColor.HasValue ? AccentHex(wordmarkColor.Value) : "", titleCustom ? "1":"0", titleValue, titleStyle.ToString(), titleSize.ToString() });
+            ConsoleBackgroundPreferences(), wordmarkColor.HasValue ? AccentHex(wordmarkColor.Value) : "", titleCustom ? "1":"0", titleValue, titleStyle.ToString(), titleSize.ToString(),
+            String.Join("|", discordLocations) });
     }
 }

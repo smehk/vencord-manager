@@ -72,8 +72,13 @@ internal sealed partial class Launcher
             rebuild |= !String.Equals(before, await HeadRevision(), StringComparison.Ordinal);
         }
         RefreshWorkspace();
+        await FinishWorkspaceSetup(rebuild);
+    }
 
+    private async Task FinishWorkspaceSetup(bool rebuild)
+    {
         StartSetupStep(3);
+        await VerifyPinnedPnpm(rebuild);
         await InstallDependencies();
 
         StartSetupStep(4);
@@ -88,6 +93,42 @@ internal sealed partial class Launcher
         try { WritePreferences(); }
         catch { firstSetupCompleted = false; throw; }
         ReportNotice("SetupReady");
+    }
+
+    private sealed class PnpmSetupIssue : InvalidOperationException
+    {
+        public readonly string Repository, Version;
+        public readonly bool Rebuild;
+        public PnpmSetupIssue(string repository, string version, bool rebuild, string message, Exception cause)
+            : base(message, cause)
+        {
+            Repository = repository;
+            Version = version;
+            Rebuild = rebuild;
+        }
+    }
+
+    private async Task VerifyPinnedPnpm(bool rebuild)
+    {
+        if (String.IsNullOrEmpty(pnpmPin)) return;
+        CommandResult result = null;
+        Exception failure = null;
+        try { result = await Tool("pnpm", new[] { "--version" }, false, repo); }
+        catch (InvalidOperationException error) { failure = error; }
+        if (failure == null && result.Code == 0 && String.Equals(result.Output.Trim(), pnpmPin, StringComparison.Ordinal)) return;
+        if (failure == null) failure = new CommandException(T("PnpmCheckFailed"), result, "pnpm --version");
+        throw new PnpmSetupIssue(repo, pnpmPin, rebuild, String.Format(T("PnpmSetupVersion"), pnpmPin), failure);
+    }
+
+    private async Task RepairSetupPnpm(PnpmSetupIssue problem)
+    {
+        ReadRepoMetadata();
+        NeedRepo();
+        if (!repoGit || !String.Equals(repo, problem.Repository, StringComparison.OrdinalIgnoreCase) || pnpmPin != problem.Version)
+            throw new InvalidOperationException(T("PnpmSetupChanged"));
+        StartSetupStep(3);
+        await InstallPnpmVersion(problem.Version);
+        await FinishWorkspaceSetup(problem.Rebuild);
     }
 
     private async Task<string> HeadRevision()

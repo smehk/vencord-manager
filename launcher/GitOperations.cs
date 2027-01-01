@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -128,17 +129,21 @@ internal sealed partial class Launcher
     private async Task UpdateRepository()
     {
         string backup = autoStash ? await SaveLocalChanges() : null;
+        ExceptionDispatchInfo failure = null;
         try { await SyncRemote(); }
-        catch
-        {
-            if (backup != null) ReportNotice("BackupSaved", backup.Substring(0, 8));
-            throw;
-        }
+        catch (Exception error) { failure = ExceptionDispatchInfo.Capture(error); }
+        // Même après un échec, les modifications mises de côté reviennent dans le dossier.
         if (backup != null)
         {
             try { await RestoreBackup(backup); }
+            catch
+            {
+                if (failure == null) throw;
+                ReportNotice("BackupSaved", backup.Substring(0, 8));
+            }
             finally { RefreshPlugins(); }
         }
+        if (failure != null) failure.Throw();
     }
 
     private Task UpdateRepo() { return InWorkflow(UpdateRepository); }

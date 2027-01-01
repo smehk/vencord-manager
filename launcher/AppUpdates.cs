@@ -21,6 +21,7 @@ internal sealed partial class Launcher
     private static readonly Version AppVersion = Assembly.GetExecutingAssembly().GetName().Version;
     private PublishedUpdate availableUpdate;
     private bool checkingRelease;
+    private Func<HttpClient> updateClient = ReleaseClient;
 
     private sealed class PublishedUpdate
     {
@@ -35,6 +36,10 @@ internal sealed partial class Launcher
     {
         View<Button>("ReleaseCheck").Click += async (s, e) => await CheckAppUpdate(true);
         InitializeUpdatePage();
+    }
+
+    private void StartUpdateChecks()
+    {
         window.Loaded += async (s, e) => await CheckAppUpdate(false);
         Task.Run(() =>
         {
@@ -164,52 +169,71 @@ internal sealed partial class Launcher
 
     private static string HashFile(string file)
     {
-        using (var stream = File.OpenRead(file))
+        using (var stream = File.OpenRead(file)) return HashStream(stream);
+    }
+
+    private static string HashStream(Stream stream)
+    {
         using (var hash = SHA256.Create())
             return "sha256:" + BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
     }
 
-    private async Task StageAppUpdate(PublishedUpdate update, CancellationToken token, Action<long> progress)
+    private async Task StageAppUpdate(PublishedUpdate update, CancellationToken token, Action<long> progress, string tempRoot = null)
     {
-        string folder = Path.Combine(Path.GetTempPath(), "vcm-up-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(tempRoot ?? Path.GetTempPath(), "vcm-up-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         string payload = Path.Combine(folder, "payload.exe");
-        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
-        using (var http = ReleaseClient())
+        string helper = Path.Combine(folder, "vcm-update.exe");
+        bool handedOff = false;
+        try
         {
-            timeout.CancelAfter(TimeSpan.FromMinutes(2));
-            using (var response = await http.GetAsync(update.Download, HttpCompletionOption.ResponseHeadersRead, timeout.Token))
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
+            using (var http = updateClient())
             {
-                response.EnsureSuccessStatusCode();
-                using (var source = await response.Content.ReadAsStreamAsync())
-                using (var output = new FileStream(payload, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+                timeout.CancelAfter(TimeSpan.FromMinutes(2));
+                using (var response = await http.GetAsync(update.Download, HttpCompletionOption.ResponseHeadersRead, timeout.Token))
                 {
-                    byte[] buffer = new byte[65536];
-                    int count;
-                    long total = 0;
-                    while ((count = await source.ReadAsync(buffer, 0, buffer.Length, timeout.Token)) != 0)
+                    response.EnsureSuccessStatusCode();
+                    using (var source = await response.Content.ReadAsStreamAsync())
+                    using (var output = new FileStream(payload, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
                     {
-                        total += count;
-                        if (total > update.Size) throw new InvalidDataException(T("ReleaseInvalid"));
-                        await output.WriteAsync(buffer, 0, count, timeout.Token);
-                        progress(total);
+                        byte[] buffer = new byte[65536];
+                        int count;
+                        long total = 0;
+                        while ((count = await source.ReadAsync(buffer, 0, buffer.Length, timeout.Token)) != 0)
+                        {
+                            total += count;
+                            if (total > update.Size) throw new InvalidDataException(T("ReleaseInvalid"));
+                            await output.WriteAsync(buffer, 0, count, timeout.Token);
+                            progress(total);
+                        }
+                        if (total != update.Size) throw new InvalidDataException(T("ReleaseInvalid"));
                     }
-                    if (total != update.Size) throw new InvalidDataException(T("ReleaseInvalid"));
                 }
             }
-        }
 
-        if (!String.Equals(HashFile(payload), update.Digest, StringComparison.OrdinalIgnoreCase) ||
-            !IsExpectedProduct(payload, update.Version)) throw new InvalidDataException(T("ReleaseInvalid"));
-        token.ThrowIfCancellationRequested();
-        string current = Assembly.GetExecutingAssembly().Location;
-        string helper = Path.Combine(folder, "vcm-update.exe");
-        File.Copy(current, helper);
-        int pid;
-        using (var process = Process.GetCurrentProcess()) pid = process.Id;
-        using (Process.Start(new ProcessStartInfo(helper, "--apply-release " + pid + " " +
-            QuoteArgument(current) + " " + update.Version + " " + update.Digest)
-            { UseShellExecute = false, CreateNoWindow = true })) { }
+            if (!String.Equals(HashFile(payload), update.Digest, StringComparison.OrdinalIgnoreCase) ||
+                !IsExpectedProduct(payload, update.Version)) throw new InvalidDataException(T("ReleaseInvalid"));
+            token.ThrowIfCancellationRequested();
+            string current = Assembly.GetExecutingAssembly().Location;
+            File.Copy(current, helper);
+            token.ThrowIfCancellationRequested();
+            int pid;
+            using (var process = Process.GetCurrentProcess()) pid = process.Id;
+            using (var process = Process.Start(new ProcessStartInfo(helper, "--apply-release " + pid + " " +
+                QuoteArgument(current) + " " + update.Version + " " + update.Digest)
+            { UseShellExecute = false, CreateNoWindow = true })) handedOff = process != null;
+            if (!handedOff) throw new InvalidOperationException(T("ReleaseInvalid"));
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                foreach (string file in new[] { payload, helper })
+                    try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { Directory.Delete(folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
     }
 
     private static bool IsExpectedProduct(string file, Version expected)

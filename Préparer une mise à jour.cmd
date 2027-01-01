@@ -1,6 +1,12 @@
 @echo off
 setlocal
 set "ROOT=%~dp0"
+pushd "%ROOT%launcher\Effects"
+if errorlevel 1 goto failed
+node build.cjs --check
+set "CHECK_RESULT=%errorlevel%"
+popd
+if not "%CHECK_RESULT%"=="0" goto failed
 set "PUBLISH=%ROOT%work\vencord-manager-downloads"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%launcher\Build.ps1" -OutputPath "%PUBLISH%\VencordManager.exe"
 if errorlevel 1 goto failed
