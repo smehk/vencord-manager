@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -20,7 +21,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Publier l’exécutable Windows
+      - name: Vérifier la version à publier
+        id: release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,9 +50,44 @@ jobs:
           if (($news -split '\r?\n')[0] -notmatch ('(?<![0-9.])' + [regex]::Escape($version) + '(?![0-9.])')) {
             throw "La première ligne des nouveautés doit contenir $version."
           }
+          "version=$version" >> $env:GITHUB_OUTPUT
 
-          # Installateur pour les nouvelles installations. VencordManager.exe reste publié tel quel :
-          # c'est le fichier que les versions installées téléchargent pour se mettre à jour.
+      - name: Préparer le Manager pour la signature
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        id: portable
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: manager-unsigned
+          path: VencordManager.exe
+          if-no-files-found: error
+
+      - name: Signer le Manager avec SignPath
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_MANAGER_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.portable.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/signed-manager
+
+      - name: Compiler l’installateur Windows
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ENABLED }}
+        run: |
+          $version = $env:RELEASE_VERSION
+          if ($env:SIGNPATH_ENABLED -eq 'true') {
+            $signedManager = Join-Path $env:RUNNER_TEMP 'signed-manager\VencordManager.exe'
+            $status = (Get-AuthenticodeSignature -LiteralPath $signedManager).Status
+            if ($status -ne 'Valid') { throw "Signature Authenticode du Manager non valide ($status)." }
+            Copy-Item -LiteralPath $signedManager -Destination 'VencordManager.exe' -Force
+          }
+
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           if (!(Test-Path -LiteralPath $iscc)) {
             choco install innosetup --no-progress -y
@@ -61,6 +98,48 @@ jobs:
           $setup = 'dist\VencordManagerSetup.exe'
           if (!(Test-Path -LiteralPath $setup)) { throw 'Installateur introuvable après compilation.' }
 
+      - name: Préparer l’installateur pour la signature
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        id: setup
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: setup-unsigned
+          path: dist/VencordManagerSetup.exe
+          if-no-files-found: error
+
+      - name: Signer l’installateur avec SignPath
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/signed-setup
+
+      - name: Publier les exécutables Windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ENABLED }}
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          $asset = 'VencordManager.exe'
+          $setup = 'dist\VencordManagerSetup.exe'
+          if ($env:SIGNPATH_ENABLED -eq 'true') {
+            $signedSetup = Join-Path $env:RUNNER_TEMP 'signed-setup\VencordManagerSetup.exe'
+            Copy-Item -LiteralPath $signedSetup -Destination $setup -Force
+            foreach ($file in @($asset, $setup)) {
+              $status = (Get-AuthenticodeSignature -LiteralPath $file).Status
+              if ($status -ne 'Valid') { throw "Signature Authenticode non valide pour $file ($status)." }
+            }
+          }
+
+          $news = (Get-Content -LiteralPath 'installer\NOUVEAUTES.md' -Raw -Encoding utf8).Trim()
           $notes = $news + "`n`n### Installation"
           $notes += "`n**Nouvelle installation :** télécharge VencordManagerSetup.exe et ouvre-le.`n`n**Déjà installé :** rien à faire, Vencord Manager propose la mise à jour à l’ouverture.`n`nVencordManager.exe est la version portable (sans installation)."
           gh release create $tag $asset $setup --target $env:GITHUB_SHA --title "Vencord Manager $tag" --notes $notes

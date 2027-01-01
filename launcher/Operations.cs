@@ -171,13 +171,14 @@ internal sealed partial class Launcher
     {
         foreach (string name in new[] { "ConsoleNotice", "PluginNotice", "SettingsNotice" })
         {
-            var notice = View<TextBlock>(name);
+            var notice = View<TextBox>(name);
             notice.Text = noticeKey == null ? "" : T(noticeKey) + (noticeDetail == null ? "" : " " + noticeDetail);
             if (name == "PluginNotice" && !String.IsNullOrEmpty(pluginInventoryNotice))
                 notice.Text = (notice.Text + " " + T(pluginInventoryNotice)).Trim();
             bool warned = name == "PluginNotice" && !String.IsNullOrEmpty(pluginInventoryNotice);
-            notice.SetResourceReference(TextBlock.ForegroundProperty, GoodNotices.Contains(noticeKey) && !warned ? "Good" : "Warning");
+            notice.SetResourceReference(Control.ForegroundProperty, GoodNotices.Contains(noticeKey) && !warned ? "Good" : "Warning");
             notice.Visibility = notice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            System.Windows.Automation.AutomationProperties.SetName(notice, T("NoticeDetail"));
         }
     }
 
@@ -185,8 +186,9 @@ internal sealed partial class Launcher
     {
         UpdateSetupControls();
         View<Button>("TerminalButton").IsEnabled = !busy && FullLocalPath(repo) != null;
-        View<Button>("StopCommand").Visibility = busy && operation != null ? Visibility.Visible : Visibility.Collapsed;
-        View<Button>("StopCommand").IsEnabled = operation != null && !operation.IsCancellationRequested && !installerWriting;
+        var cancel = operation ?? importReadCancellation;
+        View<Button>("StopCommand").Visibility = cancel != null ? Visibility.Visible : Visibility.Collapsed;
+        View<Button>("StopCommand").IsEnabled = cancel != null && !cancel.IsCancellationRequested && !installerWriting;
         View<Button>("FinishInput").Visibility = activeProcess != null ? Visibility.Visible : Visibility.Collapsed;
         foreach (string name in new[] { "CheckTools", "SetupAll", "SetupGit", "SetupNode", "SetupPnpm" }) View<Button>(name).IsEnabled = !busy;
         foreach (string name in new[] { "SaveWork", "RestoreWork", "UpdateOnly" }) View<Button>(name).IsEnabled = !busy && repoValid && repoGit;
@@ -197,7 +199,7 @@ internal sealed partial class Launcher
 
     private async void CancelOperation()
     {
-        var current = operation;
+        var current = operation ?? importReadCancellation;
         if (current == null || current.IsCancellationRequested || installerWriting) return;
         View<Button>("StopCommand").IsEnabled = false;
         try { await Task.Run(() => current.Cancel()); }
@@ -301,7 +303,7 @@ internal sealed partial class Launcher
                 }));
             }, (stream, text) => { if (showOutput) QueueOutput(generation, stream, text); }));
             result.Output = TerminalText.Plain(result.Output);
-            if (result.Incomplete) throw new InvalidOperationException(T("LingeringProcess"));
+            if (result.Incomplete) throw new CommandException(T("LingeringProcess"), result, lastCommand ?? FilePath.GetFileName(info.FileName));
             return result;
         }
         catch (Win32Exception error) { throw new InvalidOperationException(T("StartFailed") + " " + error.Message); }
@@ -485,10 +487,15 @@ internal sealed partial class Launcher
         {
             await VerifyNode();
             string version = String.IsNullOrEmpty(pnpmPin) ? "latest" : pnpmPin;
-            CheckResult(await Tool("npm", new[] { "install", "--global", "pnpm@" + version }, true, profile));
-            RefreshProcessPath();
+            await InstallPnpmVersion(version);
         }
         if (tool == "node") await VerifyNode();
+    }
+
+    private async Task InstallPnpmVersion(string version)
+    {
+        CheckResult(await Tool("npm", new[] { "install", "--global", "pnpm@" + version }, true, profile));
+        RefreshProcessPath();
     }
 
     private async Task Winget(string id, bool silent)

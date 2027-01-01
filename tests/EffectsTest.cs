@@ -235,12 +235,86 @@ internal static class EffectsTest
         }
     }
 
+    private static void TestSceneMessage(Type type)
+    {
+        const string source = "https://vcm.effects/scene.html";
+        var message = type.GetMethod("SceneMessage", BindingFlags.Static | BindingFlags.NonPublic);
+        if (message.Invoke(null, new object[] { "https://unexpected.invalid/scene.html", "\"ready\"", false, 7 }) != null ||
+            message.Invoke(null, new object[] { source, "\"effect-error\"", true, 3 }) != null ||
+            message.Invoke(null, new object[] { source, "{\"type\":\"ready\"}", false, 7 }) != null ||
+            !Equals(message.Invoke(null, new object[] { source, "\"ready\"", false, 7 }), "ready") ||
+            !Equals(message.Invoke(null, new object[] { source, "\"effect-error\"", true, 7 }), "effect-error"))
+            throw new Exception("Filtrage des messages WebView2 incorrect.");
+        Console.WriteLine("OK  WPF : origine, type et état de scène contrôlés.");
+    }
+
+    private static async Task TestLiveMotion(Type type, Grid surface, dynamic web, bool title)
+    {
+        var change = type.GetMethod("SetReducedMotion", BindingFlags.Instance | BindingFlags.NonPublic);
+        change.Invoke(surface, new object[] { true });
+        await Task.Delay(600);
+        string reduced = await web.ExecuteScriptAsync(title
+            ? "document.querySelector('#root').dataset.reducedMotion === 'true' && !document.querySelector('canvas') && document.querySelector('#root').textContent.includes('Vencord')"
+            : "document.querySelector('#root').dataset.reducedMotion === 'true' && !!document.querySelector('canvas')");
+        if (reduced != "true") throw new Exception("La scène WebView2 ne réagit pas au réglage réduit.");
+        if (!title)
+        {
+            await CountFrames(web);
+            await Task.Delay(1200);
+            if ((string)await web.ExecuteScriptAsync("window.restFrames") != "0")
+                throw new Exception("Le fond WebView2 demande encore des images en mode réduit.");
+        }
+        change.Invoke(surface, new object[] { false });
+        await Task.Delay(450);
+        await CountFrames(web);
+        await Task.Delay(450);
+        string restored = await web.ExecuteScriptAsync("document.querySelector('#root').dataset.reducedMotion === 'false' && !!document.querySelector('canvas') && window.restFrames > 0");
+        if (restored != "true" || !ReferenceEquals(web, type.GetField("browser", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(surface)))
+            throw new Exception("La scène WebView2 existante ne reprend pas les animations.");
+        Console.WriteLine(title ? "OK  Titre WebView2 : texte statique puis animation rétablie sans recréer la vue." :
+            "OK  Fond WebView2 : rendu fixe puis animation rétablie sans recréer la vue.");
+    }
+
+    private static async Task TestBridge(dynamic web, bool titles)
+    {
+        dynamic core = web.CoreWebView2;
+        await web.ExecuteScriptAsync("window.bridgeCanvas = document.querySelector('canvas'); window.bridgePointers = 0;" +
+            "document.addEventListener('pointermove', () => window.bridgePointers++);" +
+            "window.bridgeBlocked = false; document.addEventListener('securitypolicyviolation', e => {" +
+            "if (e.effectiveDirective === 'script-src-elem') window.bridgeBlocked = true; });" +
+            "const script = document.createElement('script'); script.textContent = 'window.bridgeInline = true'; document.body.append(script);" +
+            "chrome.webview.postMessage({type:'ready'}); chrome.webview.postMessage(42); chrome.webview.postMessage('effect-error');");
+        foreach (string invalid in new[] { "null", "42", "[]", "{\"brightness\":181}", "{\"brightness\":\"50\"}",
+            "{\"effect\":0,\"preset\":0,\"color\":\"#ffffff\"}", "{\"effect\":3,\"preset\":3,\"color\":\"#ffffff\"}",
+            "{\"effect\":3,\"preset\":0,\"color\":\"red\"}", "{\"type\":\"click\",\"x\":10,\"y\":10}",
+            "{\"type\":\"pointermove\",\"x\":50000,\"y\":10}", "{\"type\":\"pointermove\",\"x\":\"10\",\"y\":10}",
+            "{\"effect\":6,\"preset\":0,\"color\":\"#ffffff\",\"size\":999,\"pad\":20,\"text\":\"test\"}",
+            "{\"effect\":6,\"preset\":0,\"color\":\"#ffffff\",\"size\":24,\"pad\":20,\"text\":\"" + new string('x', 20000) + "\"}" })
+            core.PostWebMessageAsJson(invalid);
+        await Task.Delay(250);
+        string unchanged = await web.ExecuteScriptAsync("window.bridgeCanvas === document.querySelector('canvas') && " +
+            "window.bridgePointers === 0 && document.querySelector('#root').style.filter === 'none'");
+        if (unchanged != "true") throw new Exception("Un message invalide a modifié la scène.");
+        string blocked = await web.ExecuteScriptAsync("window.bridgeBlocked && !window.bridgeInline");
+        if (blocked != "true") throw new Exception("La CSP n’a pas bloqué le script inline inattendu.");
+        core.PostWebMessageAsJson("{\"brightness\":75}");
+        core.PostWebMessageAsJson("{\"type\":\"pointermove\",\"x\":30,\"y\":30}");
+        await Task.Delay(250);
+        string accepted = await web.ExecuteScriptAsync("window.bridgePointers === 1 && document.querySelector('#root').style.filter === 'brightness(75%)'");
+        core.PostWebMessageAsJson("{\"brightness\":100}");
+        if (accepted != "true") throw new Exception("La scène a ignoré un message valide.");
+        Console.WriteLine("OK  Pont " + (titles ? "titres" : "fonds") + " : messages inattendus ignorés, entrées valides acceptées, script inline bloqué.");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
         var app = new Application();
         int result = 1;
         var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
+        string testData = Environment.GetEnvironmentVariable("VCM_EFFECTS_TEST_DATA");
+        if (!String.IsNullOrEmpty(testData))
+            assembly.GetType("EffectFiles").GetField("DataDirectory", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, testData);
         RuntimeHelpers.RunClassConstructor(assembly.GetType("Launcher").TypeHandle);
         var type = assembly.GetType("ConsoleBackdrop");
         var surface = (Grid)Activator.CreateInstance(type);
@@ -249,13 +323,16 @@ internal static class EffectsTest
         {
             try
             {
+                TestSceneMessage(type);
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var set = type.GetMethod("SetEffect");
                 bool titles = args.Length > 1 && args[1] == "--titles";
+                bool motionOnly = args.Length > 1 && args[1] == "--motion-only";
+                bool blankComposition = false;
                 if (titles) { window.Width=225; window.Height=95; }
-                foreach (int scene in titles ? new[] {6,7,8,9,10,11} : new[] {3,1,2,4,8,9,7})
+                foreach (int scene in motionOnly ? new[] {3,6} : titles ? new[] {6,7,8,9,10,11} : new[] {3,1,2,4,8,9,7})
                 {
-                    if(titles) type.GetMethod("SetTitle",flags).Invoke(surface,new object[]{scene-6,"Vencord",24,Colors.HotPink});
+                    if(titles || (motionOnly && scene == 6)) type.GetMethod("SetTitle",flags).Invoke(surface,new object[]{scene-6,"Vencord",24,Colors.HotPink});
                     else set.Invoke(surface, new object[] {scene, 0, Colors.HotPink});
                     for (int i=0; i<150 && !(bool)type.GetField("ready",flags).GetValue(surface) && !(bool)type.GetField("failed",flags).GetValue(surface); i++) await Task.Delay(100);
                     if (!titles && scene == 7 && (bool)type.GetField("failed",flags).GetValue(surface))
@@ -282,6 +359,13 @@ internal static class EffectsTest
                         await Task.Delay(2900);
                     }
                     dynamic web = view;
+                    if (motionOnly)
+                    {
+                        await TestLiveMotion(type, surface, web, scene == 6);
+                        continue;
+                    }
+                    if ((!titles && scene == 3) || (titles && scene == 6))
+                        await TestBridge(web, titles);
                     string canvas = await web.ExecuteScriptAsync("document.querySelector('canvas')?.width || 0");
                     if (canvas == "0" && scene < 8) throw new Exception("Canvas missing: " + scene);
                     using (var stream = new MemoryStream())
@@ -307,7 +391,7 @@ internal static class EffectsTest
                         bitmap.Render(surface);
                         int[] pixels = new int[bitmap.PixelWidth * bitmap.PixelHeight];
                         bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
-                        if(new HashSet<int>(pixels).Count < 16) throw new Exception("WPF composition is blank");
+                        blankComposition = new HashSet<int>(pixels).Count < 16;
                         await web.ExecuteScriptAsync("window.testFrames=0; const originalRAF=window.requestAnimationFrame; window.requestAnimationFrame=fn=>originalRAF(t=>{window.testFrames++; fn(t)})");
                         await Task.Delay(1000);
                         Console.WriteLine("Animation callbacks in 1 s: "+await web.ExecuteScriptAsync("window.testFrames"));
@@ -335,6 +419,7 @@ internal static class EffectsTest
                 surface.Visibility=Visibility.Collapsed;
                 await Task.Delay(200);
                 if(type.GetField("browser",flags).GetValue(surface)!=null) throw new Exception("Hidden renderer still mounted");
+                if (blankComposition) throw new Exception("WPF composition is blank");
                 result=0;
             }
             catch(Exception ex) { Console.Error.WriteLine(ex); Console.Error.WriteLine("Dernier incident WebView2 : " + (type.GetProperty("LastProcessFailure",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(surface) ?? "aucun")); }

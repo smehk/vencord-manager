@@ -33,10 +33,10 @@ internal sealed class FolderArt : FrameworkElement
         IsHitTestVisible = false;
     }
 
-    public void Animate(bool open)
+    public void Animate(bool open, bool animate = true)
     {
         double target = open ? 1 : 0;
-        if (!SystemParameters.ClientAreaAnimation)
+        if (!animate || !SystemParameters.ClientAreaAnimation)
         {
             BeginAnimation(OpenProperty, null);
             SetValue(OpenProperty, target);

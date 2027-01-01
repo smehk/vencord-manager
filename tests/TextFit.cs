@@ -10,6 +10,19 @@ internal static class TextFit
 {
     private const double Slack = 1.5;
 
+    internal static bool ReadableDetail(TextBox text, string complete)
+    {
+        text.ApplyTemplate();
+        text.UpdateLayout();
+        if (!text.IsVisible || !text.IsReadOnly || !text.IsTabStop || text.Text != complete ||
+            text.TextWrapping != TextWrapping.Wrap || text.ExtentWidth > text.ViewportWidth + Slack ||
+            text.GetLineIndexFromCharacterIndex(complete.Length - 1) < 1) return false;
+        text.ScrollToEnd();
+        text.UpdateLayout();
+        var last = text.GetRectFromCharacterIndex(complete.Length - 1);
+        return !last.IsEmpty && last.Top >= -Slack && last.Bottom <= text.ActualHeight + Slack;
+    }
+
     internal static List<string> Problems(FrameworkElement root)
     {
         root.UpdateLayout();

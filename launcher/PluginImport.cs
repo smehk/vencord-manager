@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,11 +10,13 @@ using System.Windows.Threading;
 internal sealed partial class Launcher
 {
     private bool importingPlugins, dropFolderShown, receivingDrop, readingPlugins;
+    private CancellationTokenSource importReadCancellation;
     private readonly FolderArt dropFolder = new FolderArt();
     private readonly DispatcherTimer dropLeave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
 
     private void InitializePluginImport()
     {
+        window.Closed += (s, e) => { if (importReadCancellation != null) importReadCancellation.Cancel(); };
         View<ContentControl>("DropFolder").Content = dropFolder;
         var surface = View<Grid>("Root");
         surface.AllowDrop = true;
@@ -130,6 +133,8 @@ internal sealed partial class Launcher
         try
         {
             PluginSelection selection;
+            importReadCancellation = new CancellationTokenSource();
+            var token = importReadCancellation.Token;
             readingPlugins = true;
             UpdateControls();
             ShowImportNotice("PluginImportReading");
@@ -138,8 +143,13 @@ internal sealed partial class Launcher
                 selection = await Task.Run(() =>
                 {
                     Directory.CreateDirectory(workspace);
-                    return InspectPlugins(paths, root, workspace);
+                    return InspectPlugins(paths, root, workspace, token);
                 });
+            }
+            catch (OperationCanceledException)
+            {
+                ShowImportNotice("Canceled");
+                return;
             }
             catch (Exception error)
             {
@@ -150,6 +160,8 @@ internal sealed partial class Launcher
             finally
             {
                 readingPlugins = false;
+                importReadCancellation.Dispose();
+                importReadCancellation = null;
                 UpdateControls();
             }
             ShowImportNotice(null);

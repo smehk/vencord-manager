@@ -11,7 +11,7 @@ internal sealed partial class Launcher
     private string titleValue = "";
     private int titleStyle, titleSize = 24;
     private ConsoleBackdrop titlePreview;
-    private readonly string profileTitle = new System.IO.DirectoryInfo(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).Name;
+    private readonly string profileTitle;
     private Color? wordmarkColor;
     private Grid wordmark;
     private TextBlock wordmarkText;

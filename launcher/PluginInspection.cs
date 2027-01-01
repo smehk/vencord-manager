@@ -5,6 +5,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Text;
+using System.Threading;
 
 // Works out which plugins are inside whatever the user picked or dropped, before anything is copied.
 internal sealed partial class Launcher
@@ -28,6 +30,7 @@ internal sealed partial class Launcher
         public readonly HashSet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public string Root;
         public int Budget;
+        public CancellationToken Cancellation;
 
         public void Reject(string item, string reason, string detail = null)
         {
@@ -42,12 +45,13 @@ internal sealed partial class Launcher
             error is System.ComponentModel.Win32Exception;
     }
 
-    private static PluginSelection InspectPlugins(string[] paths, string root, string workspace)
+    private static PluginSelection InspectPlugins(string[] paths, string root, string workspace, CancellationToken token)
     {
-        var selection = new PluginSelection { Root = Path.GetFullPath(root) };
+        var selection = new PluginSelection { Root = Path.GetFullPath(root), Cancellation = token };
         foreach (var installed in ScanPlugins(root).Entries) selection.Names.Add(installed.Name);
         for (int i = 0; i < paths.Length; i++)
         {
+            token.ThrowIfCancellationRequested();
             string item = paths[i];
             int before = selection.Plugins.Count + selection.Issues.Count;
             try
@@ -84,7 +88,7 @@ internal sealed partial class Launcher
         {
             string content = Path.Combine(workspace, "content");
             Directory.CreateDirectory(content);
-            string problem = ExtractArchive(source, extension, workspace, content);
+            string problem = ExtractArchive(source, extension, workspace, content, selection.Cancellation);
             if (problem != null) selection.Reject(item, problem);
             else CollectPlugins(content, Path.GetFileNameWithoutExtension(source), 3, selection);
             return;
@@ -244,12 +248,12 @@ internal sealed partial class Launcher
     }
 
     // Returns the reason when the archive cannot be used, null when it has been extracted into content.
-    private static string ExtractArchive(string archive, string extension, string workspace, string content)
+    private static string ExtractArchive(string archive, string extension, string workspace, string content, CancellationToken token)
     {
         if (new FileInfo(archive).Length > ArchiveLimit) return "PluginIssueTooBig";
         try
         {
-            return extension == ".zip" ? ExtractZip(archive, content) : ExtractWithWindows(archive, extension, workspace, content);
+            return extension == ".zip" ? ExtractZip(archive, content, token) : ExtractWithWindows(archive, workspace, content, token, ArchiveLimit, null);
         }
         catch (Exception error)
         {
@@ -258,7 +262,7 @@ internal sealed partial class Launcher
         }
     }
 
-    private static string ExtractZip(string archive, string content)
+    private static string ExtractZip(string archive, string content, CancellationToken token)
     {
         // The real long path: %TEMP% may be a short one, which GetFullPath expands below.
         content = Path.GetFullPath(content);
@@ -269,6 +273,7 @@ internal sealed partial class Launcher
             var buffer = new byte[65536];
             foreach (var entry in zip.Entries)
             {
+                token.ThrowIfCancellationRequested();
                 string relative = entry.FullName.Replace('\\', '/');
                 if (relative.EndsWith("/") || relative.Split('/').Any(part => part == "node_modules" || part == ".git" || part == "__MACOSX")) continue;
                 string target = Path.GetFullPath(Path.Combine(content, relative));
@@ -282,6 +287,7 @@ internal sealed partial class Launcher
                     // Counts the real bytes: the size written in the archive can lie.
                     while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
                     {
+                        token.ThrowIfCancellationRequested();
                         if ((total += count) > ArchiveLimit) return "PluginIssueTooBig";
                         output.Write(buffer, 0, count);
                     }
@@ -291,51 +297,174 @@ internal sealed partial class Launcher
         return null;
     }
 
-    // Windows ships bsdtar, which reads RAR and 7z and refuses paths that leave the target folder.
-    private static string ExtractWithWindows(string archive, string extension, string workspace, string content)
+    // bsdtar convertit le RAR/7z en flux tar. Seul le Manager écrit les fichiers et applique le quota.
+    private static string ExtractWithWindows(string archive, string workspace, string content, CancellationToken token,
+        long limit, Action<long> written)
     {
         string tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
-        if (!File.Exists(tar)) return "PluginIssueArchive";
-        // A plain local name avoids any trouble with accents or options in the original one.
-        string copy = "archive" + extension;
-        File.Copy(archive, Path.Combine(workspace, copy));
-        var info = new ProcessStartInfo(tar, "-xf " + copy + " -C content")
+        bool complete = false;
+        try
         {
-            WorkingDirectory = workspace, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true
-        };
-        using (var process = Process.Start(info))
-        {
-            // A password prompt reads the end of the input and fails instead of waiting.
-            process.StandardInput.Close();
-            var elapsed = Stopwatch.StartNew();
-            bool tooBig = false;
-            while (!process.WaitForExit(150))
+            token.ThrowIfCancellationRequested();
+            if (!File.Exists(tar)) return "PluginIssueArchive";
+            var info = new ProcessStartInfo(tar, "-cf - --format=paxr --options hdrcharset=UTF-8 " + QuoteArgument("@" + archive))
             {
-                tooBig = ExtractedTooMuch(content);
-                if (!tooBig && elapsed.Elapsed < TimeSpan.FromMinutes(1)) continue;
-                try { process.Kill(); } catch (InvalidOperationException) { }
-                process.WaitForExit(5000);
-                return tooBig ? "PluginIssueTooBig" : "PluginIssueArchive";
+                WorkingDirectory = workspace, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+            using (var tree = new ProcessTree())
+            using (var process = Process.Start(info))
+            {
+                tree.Attach(process);
+                process.StandardInput.Close();
+                process.ErrorDataReceived += (s, e) => { };
+                process.BeginErrorReadLine();
+                deadline.CancelAfter(TimeSpan.FromMinutes(1));
+                using (deadline.Token.Register(() => tree.Stop(process)))
+                {
+                    string issue = ReadTarPayload(process.StandardOutput.BaseStream, content, deadline.Token, limit, written);
+                    if (issue != null) return issue;
+                    while (!process.WaitForExit(80)) deadline.Token.ThrowIfCancellationRequested();
+                    deadline.Token.ThrowIfCancellationRequested();
+                    complete = process.ExitCode == 0;
+                    return complete ? null : "PluginIssueArchive";
+                }
             }
-            return process.ExitCode != 0 ? "PluginIssueArchive" : ExtractedTooMuch(content) ? "PluginIssueTooBig" : null;
+        }
+        catch (OperationCanceledException)
+        {
+            token.ThrowIfCancellationRequested();
+            return "PluginIssueArchive";
+        }
+        finally
+        {
+            if (!complete) DeleteImportFolder(content);
         }
     }
 
-    private static bool ExtractedTooMuch(string folder)
+    private static string ReadTarPayload(Stream stream, string content, CancellationToken token, long limit, Action<long> written)
     {
+        content = Path.GetFullPath(content);
+        var header = new byte[512];
+        var buffer = new byte[65536];
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long total = 0;
         int entries = 0;
-        var pending = new Stack<DirectoryInfo>();
-        pending.Push(new DirectoryInfo(folder));
-        while (pending.Count != 0)
-            foreach (var entry in pending.Pop().EnumerateFileSystemInfos())
+        bool extended = false;
+        string longPath = null;
+        long? longSize = null;
+        while (true)
+        {
+            ReadTarBytes(stream, header, header.Length, token);
+            if (header.All(value => value == 0))
             {
-                if (++entries > ArchiveEntryLimit) return true;
-                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                var file = entry as FileInfo;
-                if (file == null) pending.Push((DirectoryInfo)entry);
-                else if ((total += file.Length) > ArchiveLimit) return true;
+                if (extended) return "PluginIssueArchive";
+                int count;
+                while ((count = stream.Read(buffer, 0, buffer.Length)) != 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    for (int i = 0; i < count; i++) if (buffer[i] != 0) return "PluginIssueArchive";
+                }
+                token.ThrowIfCancellationRequested();
+                return null;
             }
-        return false;
+            string sizeField = TarText(header, 124, 12).Trim();
+            if (sizeField.Length == 0 || sizeField.Any(c => c < '0' || c > '7')) return "PluginIssueArchive";
+            long size = Convert.ToInt64(sizeField, 8);
+            if (header[156] == 'x')
+            {
+                if (extended || size > buffer.Length) return "PluginIssueArchive";
+                ReadTarBytes(stream, buffer, (int)size, token);
+                ReadPaxFields(buffer, (int)size, out longPath, out longSize);
+                ReadTarBytes(stream, buffer, (int)((512 - size % 512) % 512), token);
+                extended = true;
+                continue;
+            }
+            if (++entries > ArchiveEntryLimit) return "PluginIssueTooBig";
+            bool directory = header[156] == '5';
+            if (!directory && header[156] != '0' && header[156] != 0) return "PluginIssueArchive";
+            size = longSize ?? size;
+            if (size > limit - total) return "PluginIssueTooBig";
+            if (directory && size != 0) return "PluginIssueArchive";
+            string prefix = TarText(header, 345, 155);
+            string relative = longPath ?? ((prefix.Length == 0 ? "" : prefix + "/") + TarText(header, 0, 100));
+            extended = false;
+            longPath = null;
+            longSize = null;
+            string target = content;
+            foreach (string part in relative.TrimEnd('/').Split('/'))
+            {
+                if (part == "." && target == content) continue;
+                if (part.Length == 0 || part.EndsWith(".") || part.EndsWith(" ") ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    Regex.IsMatch(part, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    return "PluginIssueArchive";
+                target = Path.Combine(target, part);
+                if (paths.Add(target) && paths.Count > ArchiveEntryLimit) return "PluginIssueTooBig";
+            }
+            if (!IsInside(target, content) || (!directory && target == content)) return "PluginIssueArchive";
+            if (directory) Directory.CreateDirectory(target);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
+                    for (long left = size; left != 0;)
+                    {
+                        int count = (int)Math.Min(left, buffer.Length);
+                        ReadTarBytes(stream, buffer, count, token);
+                        output.Write(buffer, 0, count);
+                        left -= count;
+                        total += count;
+                        if (written != null) { output.Flush(); written(total); }
+                    }
+            }
+            ReadTarBytes(stream, buffer, (int)((512 - size % 512) % 512), token);
+        }
+    }
+
+    private static readonly Encoding TarEncoding = new UTF8Encoding(false, true);
+
+    private static void ReadPaxFields(byte[] buffer, int length, out string path, out long? size)
+    {
+        path = null;
+        size = null;
+        for (int offset = 0; offset < length;)
+        {
+            int space = Array.IndexOf(buffer, (byte)' ', offset, length - offset);
+            int record;
+            if (space < 0 || !Int32.TryParse(Encoding.ASCII.GetString(buffer, offset, space - offset), out record) ||
+                record <= space - offset + 2 || record > length - offset || buffer[offset + record - 1] != '\n')
+                throw new InvalidDataException();
+            string field = TarEncoding.GetString(buffer, space + 1, offset + record - space - 2);
+            if (field.StartsWith("path=", StringComparison.Ordinal)) path = field.Substring(5);
+            if (field.StartsWith("size=", StringComparison.Ordinal))
+            {
+                long value;
+                if (!Int64.TryParse(field.Substring(5), out value) || value < 0) throw new InvalidDataException();
+                size = value;
+            }
+            offset += record;
+        }
+    }
+
+    private static string TarText(byte[] bytes, int offset, int length)
+    {
+        int end = Array.IndexOf(bytes, (byte)0, offset, length);
+        return TarEncoding.GetString(bytes, offset, end < 0 ? length : end - offset);
+    }
+
+    private static void ReadTarBytes(Stream stream, byte[] buffer, int count, CancellationToken token)
+    {
+        int offset = 0;
+        while (offset < count)
+        {
+            token.ThrowIfCancellationRequested();
+            int read = stream.Read(buffer, offset, count - offset);
+            token.ThrowIfCancellationRequested();
+            if (read == 0) throw new EndOfStreamException();
+            offset += read;
+        }
     }
 }

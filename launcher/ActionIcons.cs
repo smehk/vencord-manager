@@ -61,7 +61,7 @@ internal sealed partial class Launcher
             zoom.ScaleY = 1;
             wash.Opacity = done ? .14 : .10;
             wash.SetResourceReference(Border.BackgroundProperty, done ? "Good" : "Text");
-            if (!SystemParameters.ClientAreaAnimation) { if(done) wash.Opacity=0; return; }
+            if (!motion.Enabled) { if(done) wash.Opacity=0; return; }
             if (!done) { chipClock.Restart(); zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new ApplyFill { Duration = Duration.Forever }); }
             else
             {
@@ -130,7 +130,7 @@ internal sealed partial class Launcher
         };
         Action enter = () =>
         {
-            if (!host.IsEnabled || !SystemParameters.ClientAreaAnimation || window.WindowState == WindowState.Minimized) return;
+        if (!host.IsEnabled || !motion.Enabled || window.WindowState == WindowState.Minimized) return;
             if (kind == IconKind.SlidersHorizontal) { moveSliders(true); return; }
             if (kind == IconKind.Terminal)
             {

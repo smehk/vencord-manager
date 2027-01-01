@@ -200,14 +200,16 @@ internal sealed class ElasticSlider
 
     private void Kick()
     {
-        if (running) return;
-        if (!SystemParameters.ClientAreaAnimation)
+        var owner = Window.GetWindow(slider);
+        if (!SystemParameters.ClientAreaAnimation || (owner != null && Equals(owner.Tag, false)))
         {
+            Stop();
             p = target; vp = 0; a = goal; va = 0;
             if (!held) { s = 0; vs = 0; }
             Paint();
             return;
         }
+        if (running) return;
         running = true;
         last = TimeSpan.Zero;
         CompositionTarget.Rendering += Frame;
@@ -222,6 +224,14 @@ internal sealed class ElasticSlider
 
     private void Frame(object sender, EventArgs args)
     {
+        var owner = Window.GetWindow(slider);
+        if (!SystemParameters.ClientAreaAnimation || (owner != null && Equals(owner.Tag, false)))
+        {
+            Stop();
+            p = target; vp = 0; a = goal; va = 0; s = vs = 0;
+            Paint();
+            return;
+        }
         var now = ((RenderingEventArgs)args).RenderingTime;
         if (last == TimeSpan.Zero || now == last) { last = now; if (now == TimeSpan.Zero) return; }
         double elapsed = Clamp((now - last).TotalSeconds, 0, 1.0 / 20);

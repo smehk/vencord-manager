@@ -71,10 +71,12 @@ internal sealed class CommandProcess
                         tree.Stop(process);
                         process.StandardOutput.Dispose();
                         process.StandardError.Dispose();
-                        return new CommandResult { Code = process.ExitCode, Incomplete = true, Output = "" };
                     }
-                    return new CommandResult { Code = process.ExitCode, Incomplete = !readOut.Result || !readErr.Result,
-                        Output = stdout.ToString(), Error = TerminalText.Plain(stderr.ToString()) };
+                    string capturedOut, capturedErr;
+                    lock (stdout) capturedOut = stdout.ToString();
+                    lock (stderr) capturedErr = stderr.ToString();
+                    return new CommandResult { Code = process.ExitCode, Incomplete = !complete || !readOut.Result || !readErr.Result,
+                        Output = capturedOut, Error = TerminalText.Plain(capturedErr) };
                 }
                 finally { ready(null); }
             }
@@ -101,8 +103,11 @@ internal sealed class CommandProcess
                 atStart = false;
                 string text = terminal.Filter(chars, charsRead, hasBom ? 1 : 0);
                 if (text.Length == 0) continue;
-                capture.Append(text);
-                if (capture.Length > 200000) capture.Remove(0, capture.Length - 160000);
+                lock (capture)
+                {
+                    capture.Append(text);
+                    if (capture.Length > 200000) capture.Remove(0, capture.Length - 160000);
+                }
                 output(text);
             } while (count != 0);
         }

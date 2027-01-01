@@ -124,12 +124,25 @@ begin
   end;
 end;
 
+// Le programme téléchargé n'est lancé que s'il est signé par Microsoft.
+function SignedByMicrosoft(FileName: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  StringChangeEx(FileName, '''', '''''', True);
+  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "$s = Get-AuthenticodeSignature -LiteralPath ''' + FileName +
+    '''; if ($s.Status -eq ''Valid'' -and $s.SignerCertificate.Subject -match ''O=Microsoft Corporation'') { exit 0 }; exit 1"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
 begin
   if (CurStep <> ssPostInstall) or not InstallWebView2 then Exit;
-  if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE,
+  if not SignedByMicrosoft(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe')) or
+    not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode) or ((ResultCode <> 0) and not WebView2Installed) then
     SuppressibleMsgBox(CustomMessage('WebView2Failed'), mbInformation, MB_OK, IDOK);
 end;

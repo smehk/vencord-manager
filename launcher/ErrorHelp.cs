@@ -42,6 +42,8 @@ internal sealed partial class Launcher
     private sealed class ErrorExplanation
     {
         public string Code, Meaning, Solution, Detail;
+        public string ActionKey;
+        public string FullDetail;
         public bool Retry, Known;
     }
 
@@ -109,8 +111,29 @@ internal sealed partial class Launcher
 
     private ErrorExplanation ExplainError(Exception error)
     {
+        var pnpm = error as PnpmSetupIssue;
+        if (pnpm != null)
+            return new ErrorExplanation { Code = "VCM-PNP-08", Meaning = pnpm.Message,
+                Solution = String.Format(T("PnpmSetupRepairHelp"), pnpm.Version), ActionKey = "PnpmSetupRepair",
+                Known = true, Detail = ErrorSource(pnpm.InnerException) };
+        if (error is DiscordLaunchIssue)
+            return new ErrorExplanation { Code = "VCM-DIS-03", Meaning = error.Message, Solution = T("DiscordLaunchHelp"),
+                ActionKey = "DiscordLaunchRetry", Known = true, Detail = error.InnerException == null ? "" : error.InnerException.Message };
+        var patch = error as PatchIssue;
+        if (patch != null)
+            return new ErrorExplanation { Code = "VCM-DIS-02", Meaning = patch.Message, Solution = T(patch.HelpKey),
+                ActionKey = patch.ActionKey, Known = true, Detail = patch.InnerException == null ? "" : ErrorSource(patch.InnerException) };
         var command = error as CommandException;
+        if (command != null && command.Result.Incomplete)
+        {
+            string incomplete = ErrorSource(error);
+            return new ErrorExplanation { Code = "VCM-CMD-01", Meaning = error.Message, Solution = T("HelpOwn"),
+                Known = true, Detail = UsefulLines(incomplete, 0),
+                FullDetail = Redact((command.Result.Error + "\n" + command.Result.Output).Trim()) };
+        }
         string own = Words.FindKey(language, error.Message);
+        if (command == null && own == "InstallerIntegrity")
+            return new ErrorExplanation { Code = "VCM-DIS-01", Meaning = error.Message, Solution = T("HelpInstallerIntegrity"), Retry = true, Known = true, Detail = "" };
         // The app's own messages already say what to do. Two of them only wrap a system error.
         if (command == null && own != null && own != "StartFailed" && own != "CommandFailed")
             return new ErrorExplanation { Code = "VCM-APP-" + own, Meaning = error.Message, Solution = T("HelpOwn"), Known = true, Detail = "" };
@@ -262,10 +285,20 @@ internal sealed partial class Launcher
         {
             if (busy || openDialogs != 0 || !window.IsVisible) return;
             var help = ExplainError(error);
+            if (help.FullDetail == null && error.Message.Length > 1000) help.FullDetail = Redact(error.Message);
             var command = error as CommandException;
             // A command typed by hand already shows its result in the console.
             if (command != null && command.Command.StartsWith("❯", StringComparison.Ordinal) && !help.Known) return;
-            if (ShowErrorHelp(help, ErrorReport(error, help, stage)) && !busy) await InWorkflow(run, requiresRepo);
+            if (ShowErrorHelp(help, ErrorReport(error, help, stage)) && !busy)
+            {
+                var patch = error as PatchIssue;
+                var launch = error as DiscordLaunchIssue;
+                var pnpm = error as PnpmSetupIssue;
+                if (pnpm != null) await InWorkflow(() => RepairSetupPnpm(pnpm), false);
+                else if (launch != null) await RunDiscordAction(true, launch.Target, false);
+                else if (patch != null) await InWorkflow(patch.Recover, false);
+                else await InWorkflow(run, requiresRepo);
+            }
         }), DispatcherPriority.Background);
     }
 
@@ -313,7 +346,8 @@ internal sealed partial class Launcher
         header.Children.Add(hint);
         body.Children.Add(header);
         // The whole report is visible, so nothing is shared without being seen.
-        var preview = new TextBox { Text = report, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 150, FontSize = 11,
+        var preview = new TextBox { Text = String.IsNullOrWhiteSpace(help.FullDetail) ? report : report + "\n\n" + help.FullDetail,
+            IsReadOnly = true, IsReadOnlyCaretVisible = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 150, FontSize = 11,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Consolas"), FlowDirection = FlowDirection.LeftToRight,
             BorderThickness = new Thickness(0), Background = Brushes.Transparent };
         preview.SetResourceReference(Control.ForegroundProperty, "Muted");
@@ -321,6 +355,7 @@ internal sealed partial class Launcher
         var well = ImportWell(preview);
         well.Margin = new Thickness();
         body.Children.Add(well);
-        return ShowDialogCard(body, help.Meaning, help.Retry ? "HelpRetry" : null, null, "HelpClose") == "HelpRetry";
+        string action = help.ActionKey ?? (help.Retry ? "HelpRetry" : null);
+        return ShowDialogCard(body, help.Meaning, action, null, "HelpClose") == action;
     }
 }
